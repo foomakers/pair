@@ -1,0 +1,38 @@
+---
+title: Compare run groups
+description: Filter Fleet runs, select groups and check how much work has finished and how many tokens the runs used.
+---
+
+[Open Fleet on the hub machine](/docs/guides/fleet/navigate-fleet). The screenshots use sample data. Follow along with a workflow that runs on several machines.
+
+## Steps
+
+### Filter the list
+
+1. Select a repository in the header, then open **Runs**. To compare repositories, start with **All repositories**.
+2. Enter a workflow name in **Search runs**. This example uses `delivery` in **sample/atlas**.
+3. Change **All states** to **Running**. With no groups selected, the totals cover every run that matches the filters.
+
+![Four running delivery workflows in sample/atlas with 7 of 22 units complete and 26,500 known tokens](/fleet/runs-filtered.png)
+
+_The four matching runs span three machines. The completed delivery run and the running refinement workflow are outside these totals._
+
+### Compare two machines
+
+1. Open **No grouping** and choose **By machine**. You can also group by repository, workflow or state. Changing the grouping clears the group selection and keeps the filters.
+2. Select the checkboxes beside **worker-01** and **worker-02**. With the keyboard, press Tab to reach each checkbox and Space to toggle it.
+3. Read the totals above the list. The third machine stays visible so you can add it to the comparison.
+
+![Two machine groups selected with three runs, 6 of 20 units complete and two missing token measurements. Worker-03 is unchecked.](/fleet/runs-selected.png)
+
+_Worker-01 contributes 3/4 and 1/6. Worker-02 contributes 2/10. Together they have finished 6 of 20 units, or 30%._
+
+**Progress** adds the completed units and divides by all units in the selection. A run with no units still counts as a run. When there are no units to compare, the bar shows **0/0**.
+
+The **token total** combines measured and estimated usage for the current run instances. Here, 24,500 measured plus 500 estimated gives 25,000 tokens. **2 missing** means two unknown measurements were left out of that sum. A run with no token data counts as one missing value.
+
+## Verify the comparison
+
+[Open a run](/docs/guides/fleet/inspect-a-run), then select **Runs** in the breadcrumb. Check that the search, state, machine filter and group selection are still in place. Live totals can change as work finishes.
+
+Use **Clear selection** to count all matching runs again. If a search returns no runs, choose **Clear filters** to restore the list within the current repository scope.

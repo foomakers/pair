@@ -5,6 +5,7 @@
     "navigate-fleet",
     "inspect-a-run",
     "access-a-shared-hub",
+    "compare-run-groups",
     "use-fleet-controls"
   ]
 }

@@ -124,7 +124,7 @@
 - `$BASE_URL/docs/support/general-faq`
 - `$BASE_URL/docs/support/troubleshooting`
 
-**Guides** (29 pages):
+**Guides** (30 pages):
 
 - `$BASE_URL/docs/guides`
 - `$BASE_URL/docs/guides/adopt-existing-repo`
@@ -148,6 +148,7 @@
 - `$BASE_URL/docs/guides/fleet/navigate-fleet`
 - `$BASE_URL/docs/guides/fleet/inspect-a-run`
 - `$BASE_URL/docs/guides/fleet/access-a-shared-hub`
+- `$BASE_URL/docs/guides/fleet/compare-run-groups`
 - `$BASE_URL/docs/guides/fleet/use-fleet-controls`
 - `$BASE_URL/docs/guides/install-via-marketplace`
 - `$BASE_URL/docs/guides/join-a-pair-project`
@@ -193,13 +194,13 @@
 
 ### Expected Result
 
-- All 135 URLs return HTTP 200
+- All 136 URLs return HTTP 200
 - Log any non-200 as FAIL with status code
 
 ### Notes
 
 - Use batch `curl -sI` or WebFetch for efficiency
-- Total: 135 pages
+- Total: 136 pages
 
 ---
 
@@ -282,3 +283,4 @@
 - #887 (Navigate Fleet): MT-CP501 page count 132 → 133, Guides 26 → 27. Added `/docs/guides/fleet/navigate-fleet`.
 - #888 (Inspect a run): MT-CP501 page count 133 → 134, Guides 27 → 28. Added `/docs/guides/fleet/inspect-a-run`.
 - #892 (Access a shared hub): MT-CP501 page count 134 → 135, Guides 28 → 29. Added `/docs/guides/fleet/access-a-shared-hub`.
+- #889 (Compare run groups): MT-CP501 page count 135 → 136, Guides 29 → 30. Added `/docs/guides/fleet/compare-run-groups`.
