@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "next build",
+    "build": "next build && node build-worker.mjs",
     "test": "vitest run",
     "test:push": "vitest run --changed \"$PAIR_PUSH_BASE\" --passWithNoTests",
     "ts:check": "tsc --noEmit",

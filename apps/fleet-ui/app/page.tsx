@@ -12,6 +12,7 @@ import {
   TerminalIcon,
   ThemeToggle,
 } from '@pair/brand'
+import { FleetContent, availability } from './overview'
 import { Search } from './search'
 import { pages, useFleet, type FleetView } from './use-fleet'
 
@@ -111,8 +112,12 @@ export default function Fleet() {
           className='mb-6 mt-2 truncate text-sm text-pair-text-muted-light dark:text-pair-text-muted-dark'
           title={route.repo}>
           {route.repo || 'All repositories'}
+          {route.page === 'Machines' && data?.machines.length
+            ? ` · ${availability(data.machines)}`
+            : ''}
         </p>
         {!data && !error && <p role='status'>Loading Fleet…</p>}
+        {data && <FleetContent data={data} route={route} navigate={view.navigate} />}
         {route.page === 'Board' && <p>Board is unavailable in this read-only view.</p>}
         {route.page === 'Settings' && (
           <p>Fleet is read-only. Use the theme switch in the header to change appearance.</p>

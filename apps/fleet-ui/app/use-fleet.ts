@@ -75,6 +75,11 @@ export function useFleet() {
   const period = route?.period
 
   useEffect(() => {
+    // Online monitoring still works when browser policy disables offline storage.
+    void navigator.serviceWorker?.register('/fleet-sw.js').catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
     function restore() {
       const next = fromUrl()
       setRoute(next)
@@ -98,6 +103,7 @@ export function useFleet() {
 
   function navigate(changes: Partial<Route>) {
     const next = { ...(route ?? initial), ...changes }
+    if (next.repo !== repo && changes.run === undefined) next.run = ''
     if (next.repo !== repo || next.period !== period) setSnapshot({ repos: snapshot.repos })
     history.pushState(null, '', url(next))
     setRoute(next)

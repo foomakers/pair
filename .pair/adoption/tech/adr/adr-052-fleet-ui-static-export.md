@@ -23,6 +23,8 @@ Build `apps/fleet-ui` with Next.js 15, React 19 and `@pair/brand`. Its private w
 
 Turbo builds the export before the CLI. Both npm and manual distributions include the files alongside the server. The existing HTTP server serves the page and its static assets through the same loopback guard as operator reads. The browser requests current data from the same origin under `/v1`.
 
+The export generates a service worker for each build. It caches the page and its hashed scripts and styles on the same origin. It serves these files only on network failure. API requests bypass the worker so the UI can report an unreachable hub and show the age of the last saved snapshot.
+
 ## Consequences
 
 ### Benefits
@@ -32,6 +34,8 @@ Operators use one command and one port. The installed CLI needs no Next.js runti
 ### Trade-offs and Limitations
 
 UI changes require rebuilding the CLI assets. The CLI distribution grows by the size of the export. Views that require fresh data must fetch it at runtime.
+
+Offline reload needs a previous visit on the same origin, service worker support and retained browser storage.
 
 ## Adoption Impact
 

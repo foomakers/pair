@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AddressInfo } from 'node:net'
-import type { Server } from 'node:http'
+import type { IncomingMessage, Server } from 'node:http'
 import { get } from 'node:http'
 import type { Pool } from 'pg'
 import { fileSystemService } from '@pair/content-ops'
@@ -37,6 +37,27 @@ it('serves the Fleet export and confines requests to its public assets', async (
       })
     })
     expect(status).toBe(404)
+  } finally {
+    await close(server)
+    await db.end()
+  }
+})
+
+// #887 AC4, AC6: an offline reload needs the shell worker, served only to local operators.
+it.each([
+  ['localhost', 200],
+  ['hub.example.com', 403],
+] as const)('GET /fleet-sw.js with Host %s → %i', async (host, expected) => {
+  const db = openDatabase('postgres://127.0.0.1:1/fleet')
+  const server = createFleetServer({ db })
+  const base = await listen(server)
+  try {
+    const response = await new Promise<IncomingMessage>((resolve, reject) => {
+      get(`${base}/fleet-sw.js`, { headers: { host } }, resolve).on('error', reject)
+    })
+    response.resume()
+    expect(response.statusCode).toBe(expected)
+    if (expected === 200) expect(response.headers['content-type']).toContain('javascript')
   } finally {
     await close(server)
     await db.end()

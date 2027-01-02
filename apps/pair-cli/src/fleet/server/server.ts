@@ -85,6 +85,7 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
 function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
   return [
     read(/^\/$/, () => fleetAsset('index.html', 'text/html')),
+    read(/^\/fleet-sw\.js$/, () => fleetAsset('fleet-sw.js', 'text/javascript')),
     read(/^\/(_next\/static\/(?:[\w-]+\/)*[\w.-]+\.(js|css))$/, ([file, extension]) =>
       fleetAsset(file!, extension === 'js' ? 'text/javascript' : 'text/css'),
     ),
