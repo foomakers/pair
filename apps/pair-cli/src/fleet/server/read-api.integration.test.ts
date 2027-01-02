@@ -459,6 +459,29 @@ steps:
       })
     })
 
+    // #889 AC1. Run summaries repeat usage, and revisions replace earlier step values.
+    it('lists only current instance step and supervisor tokens for each run', async () => {
+      const step = FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'].data
+      const tokens = { ...step.tokens, written: { source: 'estimated', value: 12 } }
+      const ledger = { schema: 2, workflow: 'implement', durationMs: 100, tokens }
+      const restart = { pairinstance: 'inst_restart' }
+      const row = (seq: number, data: Doc) =>
+        ev('telemetry.row', seq, 'rnr_example', { ...restart, data })
+      const events = [
+        ev('telemetry.row', 5),
+        ev('run.started', 6, 'rnr_example', restart),
+        row(7, { ...step, tokens }),
+        row(8, step),
+        row(9, { ...ledger, type: 'supervisor' }),
+        row(10, { ...ledger, type: 'run', status: 'done', steps: 1 }),
+      ]
+      expect((await post(events, 'c1')).status).toBe(200)
+      const list = await json(`/v1/repos/${REPO}/runs`)
+      expect(list.runs).toMatchObject([
+        { instanceId: 'inst_restart', tokens: { measured: 2640, estimated: 12, unknown: 2 } },
+      ])
+    })
+
     // #888 AC1, AC6. A runner boot is independent of the workflow instance.
     it('#888 keeps resumed rounds together and opens a restart as a separate history', async () => {
       const url = `/v1/repos/${REPO}/runs/rnr_example%3Aimplement-878`

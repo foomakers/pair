@@ -55,7 +55,33 @@ function runView(run: RunProjection) {
 }
 
 export async function listRuns(db: Pool, repo: string): Promise<Reply> {
-  return { status: 200, body: { runs: (await loadRuns(db, { repo })).map(runView) } }
+  const projections = await loadRuns(db, { repo })
+  const { rows } = await db.query<{
+    key: string
+    instance_id: string
+    measured: number
+    estimated: number
+    unknown: number
+  }>(
+    `${tokenUsage}
+     SELECT runner_id || ':' || run_id AS key, instance_id, ${tokenTotals}
+     FROM usage JOIN runs USING (repo, runner_id, run_id, instance_id)
+     CROSS JOIN LATERAL jsonb_each(tokens)
+     WHERE revision = 1
+     GROUP BY runner_id, run_id, instance_id`,
+    [repo, []],
+  )
+  const usage = new Map(
+    rows.map(({ key, instance_id, ...tokens }) => [key, { instance_id, tokens }]),
+  )
+  const runs = projections.map(run => {
+    const totals = usage.get(runKey(run))
+    return {
+      ...runView(run),
+      tokens: totals?.instance_id === run.instanceId ? totals.tokens : undefined,
+    }
+  })
+  return { status: 200, body: { runs } }
 }
 
 async function parentKey(db: Pool, { repo, runnerId, parentRun }: RunProjection) {
@@ -156,6 +182,26 @@ function activity(projections: readonly RunProjection[]) {
 }
 
 // Run totals repeat step and supervisor usage. Count missing components separately.
+const tokenUsage = `WITH usage AS (
+       SELECT repo, runner_id, run_id, instance_id, doc->'data'->'tokens' AS tokens,
+              -- Supervisor rows have no execution timestamp. Use the runner observation.
+              coalesce(doc->'data'->>'startedAt', doc->>'time')::timestamptz AS used_at,
+              row_number() OVER (
+                PARTITION BY runner_id, run_id, instance_id,
+                             doc->'data'->>'step', doc->'data'->>'round', doc->'data'->>'attempt',
+                             CASE WHEN doc->'data'->>'type' = 'supervisor' THEN id END
+                ORDER BY seq DESC
+              ) AS revision
+       FROM events
+       WHERE repo = $1 AND runner_id <> ALL($2::text[])
+         AND doc->>'type' = 'pair.fleet.v1.telemetry.row'
+         AND doc->'data'->>'type' IN ('step', 'supervisor')
+     )`
+const tokenTotals = `
+            coalesce(sum((value->>'value')::float8) FILTER (WHERE value->>'source' = 'measured'), 0) AS measured,
+            coalesce(sum((value->>'value')::float8) FILTER (WHERE value->>'source' = 'estimated'), 0) AS estimated,
+            (count(*) FILTER (WHERE value->>'source' = 'unknown'))::int AS unknown`
+
 async function tokenBuckets(
   db: Pool,
   repo: string,
@@ -166,30 +212,13 @@ async function tokenBuckets(
   start.setUTCHours(0, 0, 0, 0)
   if (period === 'week') start.setUTCDate(start.getUTCDate() - 6)
   const { rows } = await db.query(
-    `WITH usage AS (
-       SELECT doc->'data'->'tokens' AS tokens,
-              -- Supervisor rows have no execution timestamp. Use the runner observation.
-              coalesce(doc->'data'->>'startedAt', doc->>'time')::timestamptz AS used_at,
-              row_number() OVER (
-                PARTITION BY runner_id, run_id, instance_id,
-                             doc->'data'->>'step', doc->'data'->>'round', doc->'data'->>'attempt',
-                             CASE WHEN doc->'data'->>'type' = 'supervisor' THEN id END
-                ORDER BY seq DESC
-              ) AS revision
-       FROM events
-       WHERE repo = $2 AND runner_id <> ALL($3::text[])
-         AND doc->>'type' = 'pair.fleet.v1.telemetry.row'
-         AND doc->'data'->>'type' IN ('step', 'supervisor')
-     )
-     SELECT date_trunc($1, used_at, 'UTC') AS start,
-            coalesce(sum((value->>'value')::float8) FILTER (WHERE value->>'source' = 'measured'), 0) AS measured,
-            coalesce(sum((value->>'value')::float8) FILTER (WHERE value->>'source' = 'estimated'), 0) AS estimated,
-            (count(*) FILTER (WHERE value->>'source' = 'unknown'))::int AS unknown
+    `${tokenUsage}
+     SELECT date_trunc($3, used_at, 'UTC') AS start, ${tokenTotals}
      FROM usage CROSS JOIN LATERAL jsonb_each(tokens)
      WHERE revision = 1
        AND used_at BETWEEN $4 AND $5
      GROUP BY start ORDER BY start`,
-    [period === 'day' ? 'hour' : 'day', repo, [...unsupported], start, now],
+    [repo, [...unsupported], period === 'day' ? 'hour' : 'day', start, now],
   )
   return rows
 }
