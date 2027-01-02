@@ -30,6 +30,68 @@ export interface Run extends Activity {
   progress: { done: number; total: number }
 }
 
+type ListedRun = Omit<Run, 'workflow'> & { workflow?: { name: string } }
+
+export interface Attempt {
+  state: string
+  round?: number
+  attempt: number
+  findingCounts?: { open: number; resolved: number; new: number }
+}
+
+export interface WorkflowStep extends Observation {
+  step: string
+  state: string
+  summary?: string
+  reason?: string
+  attempts: Attempt[]
+}
+
+interface Loop {
+  step: string
+  round: number
+  max: number
+}
+
+export interface RunDetail extends ListedRun {
+  instanceId: string
+  instances: string[]
+  parentRun?: string
+  parentKey: string | null
+  workflowProgress: (Run['progress'] & { loops: Loop[] }) | null
+  loops?: Loop[]
+  summary?: string
+  reason?: string
+  steps: WorkflowStep[]
+}
+
+const runsPath = (repo: string) => `/v1/repos/${encodeURIComponent(repo)}/runs`
+
+export async function loadRun(repo: string, key: string, instance: string, signal: AbortSignal) {
+  const query = instance ? `?instance=${encodeURIComponent(instance)}` : ''
+  const response = await fetch(`${runsPath(repo)}/${encodeURIComponent(key)}${query}`, {
+    signal,
+    cache: 'no-store',
+  })
+  if (!response.ok) throw new Error()
+  const { run }: { run: RunDetail } = await response.json()
+  if (run.repo !== repo || run.runKey !== key || (instance && run.instanceId !== instance))
+    throw new Error()
+  return run
+}
+
+async function historyFor({ repo, machines }: Overview, signal: AbortSignal) {
+  const response = await fetch(runsPath(repo), { signal, cache: 'no-store' })
+  if (!response.ok) throw new Error()
+  const { runs }: { runs: ListedRun[] } = await response.json()
+  const unsupported = new Set(
+    machines.filter(m => m.protocol === 'unsupported').map(m => m.runnerId),
+  )
+  return runs
+    .filter(run => run.repo === repo && run.state !== 'running' && !unsupported.has(run.runnerId))
+    .map(({ workflow, ...run }) => ({ ...run, ...(workflow && { workflow: workflow.name }) }))
+}
+
 export interface RequestStep extends Activity {
   step: string
 }
@@ -147,16 +209,32 @@ export interface Snapshot {
   data?: FleetData
   error?: string
   cachedAt?: number
+  historyUnavailable?: boolean
 }
 
 function selected(repos: string[], repo: string) {
   return repos.includes(repo) ? [repo] : repos
 }
 
+async function withHistory(
+  entries: Overview[],
+  signal: AbortSignal,
+  snapshot: Snapshot & { data: FleetData },
+) {
+  try {
+    const history = await Promise.all(entries.map(entry => historyFor(entry, signal)))
+    snapshot.data.runs.push(...history.flat())
+    return snapshot
+  } catch {
+    return { ...snapshot, historyUnavailable: true }
+  }
+}
+
 export async function loadFleet(
   repo: string,
   period: Period,
   signal: AbortSignal,
+  includeHistory: boolean,
 ): Promise<Snapshot> {
   let repos: string[] | undefined
   try {
@@ -173,6 +251,7 @@ export async function loadFleet(
     )
     const data = combine(entries)
     for (const entry of entries) save(keyFor(entry.repo, period), entry)
+    if (includeHistory) return withHistory(entries, signal, { repos, data })
     return { repos, data }
   } catch (error) {
     const names = repos ?? cached<Catalog>('fleet:repos')?.repos

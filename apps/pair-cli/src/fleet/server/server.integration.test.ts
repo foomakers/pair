@@ -43,21 +43,23 @@ it('serves the Fleet export and confines requests to its public assets', async (
   }
 })
 
-// #887 AC4, AC6: an offline reload needs the shell worker, served only to local operators.
+// #887 AC4, AC6 and #888 T-2: shell worker and direct run reloads are loopback-only.
 it.each([
-  ['localhost', 200],
-  ['hub.example.com', 403],
-] as const)('GET /fleet-sw.js with Host %s → %i', async (host, expected) => {
+  ['/fleet-sw.js', 'localhost', 200, 'javascript'],
+  ['/fleet-sw.js', 'hub.example.com', 403, ''],
+  ['/run?key=rnr_laptop%3Aimplement-888&repo=foomakers%2Fpair', 'localhost', 200, 'text/html'],
+  ['/run?key=rnr_laptop%3Aimplement-888&repo=foomakers%2Fpair', 'hub.example.com', 403, ''],
+] as const)('GET %s with Host %s → %i', async (path, host, expected, type) => {
   const db = openDatabase('postgres://127.0.0.1:1/fleet')
   const server = createFleetServer({ db })
   const base = await listen(server)
   try {
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
-      get(`${base}/fleet-sw.js`, { headers: { host } }, resolve).on('error', reject)
+      get(base + path, { headers: { host } }, resolve).on('error', reject)
     })
     response.resume()
     expect(response.statusCode).toBe(expected)
-    if (expected === 200) expect(response.headers['content-type']).toContain('javascript')
+    if (expected === 200) expect(response.headers['content-type']).toContain(type)
   } finally {
     await close(server)
     await db.end()
