@@ -8,6 +8,7 @@ import ts from 'typescript'
 import { REPO_ROOT } from './repo-root'
 
 const reviewedDeclarations = new Map([
+  ['apps/fleet-ui/app/globals.d.css.ts', 'apps/fleet-ui/app/globals.css'],
   ['apps/website/app/global.d.css.ts', 'apps/website/app/global.css'],
   ['packages/brand/dev/styles.d.css.ts', 'packages/brand/dev/styles.css'],
 ])
@@ -129,10 +130,15 @@ function hasAmbientStylesheets(node: ts.Node, reviewed = false): boolean {
   )
 }
 
+function reviewedNextGlobal(root: string, config: string) {
+  const app = [website, 'apps/fleet-ui/'].find(dir => config.startsWith(dir))
+  if (!app) return undefined
+  const global = join(root, app, 'node_modules/next/types/global.d.ts')
+  return isFile(global) ? fs.realpathSync(global) : undefined
+}
+
 function effectiveTypeProblems(root: string, paths: string[], sources: Set<string>) {
   const problems = new Set<string>()
-  const nextGlobal = join(root, 'apps/website/node_modules/next/types/global.d.ts')
-  const reviewedNextGlobal = isFile(nextGlobal) ? fs.realpathSync(nextGlobal) : undefined
 
   for (const path of paths.filter(path => /\/tsconfig[^/]*\.json$/.test(path))) {
     if (!isFile(join(root, path))) continue
@@ -152,12 +158,13 @@ function effectiveTypeProblems(root: string, paths: string[], sources: Set<strin
       options: config.options,
       projectReferences: config.projectReferences ?? [],
     })
+    const nextGlobal = reviewedNextGlobal(root, path)
     const inspected = new Set(sources)
     for (const source of program.getSourceFiles()) {
       const file = relative(root, source.fileName)
       if (inspected.has(file)) continue
       inspected.add(file)
-      const reviewed = path.startsWith('apps/website/') && source.fileName === reviewedNextGlobal
+      const reviewed = source.fileName === nextGlobal
       if (hasAmbientStylesheets(source, reviewed)) problems.add(`Ambient CSS declaration: ${file}`)
     }
   }
