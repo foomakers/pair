@@ -103,6 +103,7 @@ function normalize(
 function filters(route: Route, data: Snapshot['data'], historyUnavailable?: boolean) {
   const machine =
     !data ||
+    historyUnavailable ||
     data.machines.some(m => m.runnerId === route.machine) ||
     [...data.runs, ...data.attention].some(r => r.runnerId === route.machine)
       ? route.machine
