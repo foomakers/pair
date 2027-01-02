@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import * as childProcess from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileSystemService as disk } from '@pair/content-ops'
@@ -25,6 +25,16 @@ import {
   write,
 } from '../run/workflow-host.harness'
 import { handleFactoryCommand, parseFactoryCommand } from './index'
+import { timerEntry } from './timer'
+
+vi.mock('node:child_process', async importOriginal => ({
+  ...(await importOriginal<typeof import('node:child_process')>()),
+}))
+
+vi.mock('@pair/content-ops', async importOriginal => ({
+  ...(await importOriginal<typeof import('@pair/content-ops')>()),
+  openAppendFile: async () => ({ fd: 1, close: vi.fn() }),
+}))
 
 vi.mock('#config/kb-resolver', () => ({
   getKnowledgeHubDatasetPath: () => '/kb/dataset',
@@ -203,6 +213,116 @@ describe('shipped factory presets (#931, #932)', () => {
     expect(engine.spawnIteration).not.toHaveBeenCalled()
   })
 
+  async function nightStatus() {
+    lines.length = 0
+    const status = parseFactoryCommand({ factory: 'default', json: true }, ['status'])
+    expect(await handleFactoryCommand(status, fs), output()).toBe(0)
+    const result = JSON.parse(output())
+    expect(result.timer.installed).toBe(true)
+    return result.lines.find((line: { name: string }) => line.name === 'night')
+  }
+
+  async function runScheduled(args: string[]) {
+    const send = process.send
+    process.send = vi.fn(() => true)
+    try {
+      const scheduled = parseFactoryCommand(
+        { factory: args[5]!, stopAt: args[7]! },
+        args.slice(1, 4),
+      )
+      expect(await handleFactoryCommand(scheduled, fs), output()).toBe(0)
+      expect(process.send).toHaveBeenCalledWith({ kind: 'started' }, expect.any(Function))
+    } finally {
+      if (send) process.send = send
+      else delete process.send
+    }
+  }
+
+  it.each(['window-end', 'budget-reached'])(
+    '#932 AC2–4: night stops at %s and stays idle until tomorrow',
+    async stopReason => {
+      const start = new Date(2027, 0, 12, 1)
+      const end = new Date(2027, 0, 12, 6)
+      const entry = timerEntry({ main: project, interval: 5, path: '/bin', cli: 'cli', log: 'log' })
+      vi.spyOn(childProcess, 'spawnSync').mockReturnValue({
+        status: 0,
+        stdout: Buffer.from(entry),
+        stderr: Buffer.alloc(0),
+        signal: null,
+        pid: 1,
+        output: [],
+      })
+      const fork = vi.spyOn(childProcess, 'fork').mockImplementation(() => {
+        const child = new childProcess.ChildProcess()
+        queueMicrotask(() => child.emit('message', { kind: 'started' }))
+        return child
+      })
+      tracker([
+        card('1'),
+        card('2', ['night', 'risk:red']),
+        card('3', ['night'], 'Draft'),
+        card('4', ['night']),
+        card('5', ['night']),
+      ])
+      vi.mocked(engine.spawnIteration).mockImplementationOnce(async ({ onEvent }) => {
+        if (stopReason === 'window-end') vi.setSystemTime(end)
+        onEvent?.({
+          type: 'result',
+          subtype: 'success',
+          result: IMPLEMENTED,
+          usage: {
+            input_tokens: 10,
+            output_tokens: 20,
+            cache_creation_input_tokens: 30,
+            cache_read_input_tokens: stopReason === 'budget-reached' ? 49_999_940 : 0,
+          },
+        })
+        return { outcome: 'success', detail: 'terminal event: success' }
+      })
+      const tick = parseFactoryCommand({ factory: 'default' }, ['tick'])
+      vi.useFakeTimers({ toFake: ['Date'], now: start.getTime() - 60_000 })
+      try {
+        expect(await nightStatus()).toMatchObject({
+          nextDue: start.toISOString(),
+          limits: { 'duration-minutes': 300 },
+          starts: [],
+        })
+        vi.setSystemTime(start)
+        expect(await handleFactoryCommand(tick, fs), output()).toBe(0)
+        const args = fork.mock.calls[0]![1] as string[]
+        expect(args).toEqual([
+          'factory',
+          '_scheduled',
+          'night',
+          String(start.getTime()),
+          '--factory',
+          '/kb/dataset/.pair/adoption/tech/factories/default.yaml',
+          '--stop-at',
+          end.toISOString(),
+        ])
+        await runScheduled(args)
+        expect(engine.spawnIteration).toHaveBeenCalledOnce()
+        expect(fs.existsSync(runDir('delivery-auto-4'))).toBe(true)
+        expect(fs.existsSync(runDir('delivery-auto-5'))).toBe(false)
+        vi.setSystemTime(Date.now() + 300_000)
+        expect(await handleFactoryCommand(tick, fs), output()).toBe(0)
+        expect(output()).toContain('night: skipped')
+        expect(fork).toHaveBeenCalledOnce()
+        expect.soft(await nightStatus()).toMatchObject({
+          starts: [{ startedAt: start.toISOString(), result: 'ok', cardIds: ['4'], stopReason }],
+        })
+        lines.length = 0
+        const status = parseFactoryCommand({ factory: 'default' }, ['status'])
+        expect(await handleFactoryCommand(status, fs), output()).toBe(0)
+        const row = lines.find(text => text.startsWith('night '))
+        expect(row).toContain(stopReason)
+        expect(row).toMatch(/\b4\b/)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it('AC6: the documented dark override replaces the shipped lines', async () => {
     const page = disk.readFileSync(
       join(dataset, '../../../apps/website/content/docs/reference/factory-yaml.mdx'),
@@ -241,6 +361,7 @@ describe('shipped factory presets (#931, #932)', () => {
 })
 
 describe('shipped presets after an install (#931 AC1, AC5)', () => {
+  const { spawnSync } = childProcess
   let root: string
   beforeEach(() => {
     root = disk.realpathSync(disk.mkdtempSync(join(tmpdir(), 'pair-presets-')))

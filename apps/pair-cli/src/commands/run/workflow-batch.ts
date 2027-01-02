@@ -1709,13 +1709,13 @@ function factorySpend(at: Parameters<typeof recordFactoryStart>[1]) {
   const factorySpendId = randomUUID()
   const cardIds = new Set<string>()
   let savedCardCount = 0
-  const saveSpend = async (result?: FactoryStartResult) => {
+  const saveSpend = async (result?: FactoryStartResult, stopReason?: LimitReason) => {
     const save = await started
     if (save === undefined) return
     await withFactoryRecordLock(at, async () => {
       if (result === undefined && (isInterrupted() || savedCardCount === cardIds.size)) return
       const cards = [...cardIds]
-      await save(result, cards)
+      await save(result, cards, undefined, stopReason)
       savedCardCount = cards.length
     })
   }
@@ -1765,7 +1765,11 @@ function runRecordedFactoryBatch(
       const accepted = await claim(input)
       if (!accepted) return 0
       if (isInterrupted()) return 1
-      return runFactoryPlan(batch, resolved, result => (finishing = saveSpend(result)))
+      return runFactoryPlan(
+        batch,
+        resolved,
+        result => (finishing = saveSpend(result, input.services.limits?.stopReason())),
+      )
     },
   )
 }

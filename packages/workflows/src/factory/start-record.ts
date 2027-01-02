@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
+import type { LimitReason } from '../engine/limits'
 import { writeAtomic } from '../engine/store'
 import type { RunFiles } from '../engine/types'
 
@@ -24,10 +25,11 @@ export type FactoryStart = {
   readonly spendId?: string
   readonly stepRanges?: readonly FactoryStepRange[]
 } & (
-  | { readonly endedAt?: never; readonly result?: never }
+  | { readonly endedAt?: never; readonly result?: never; readonly stopReason?: never }
   | {
       readonly endedAt: string
       readonly result: FactoryStartResult
+      readonly stopReason?: LimitReason
     }
 )
 
@@ -101,11 +103,16 @@ function validSpendFields(start: Partial<FactoryStart>, keys: number): boolean {
 }
 
 function validEnd(start: Partial<FactoryStart>, keys: number): boolean {
-  const { endedAt, result } = start
+  const { endedAt, result, stopReason } = start
   const hasEnd = endedAt !== undefined || result !== undefined
   if (hasEnd && (!timestamp(endedAt) || result === undefined || !RESULTS.includes(result)))
     return false
-  return validSpendFields(start, keys - (hasEnd ? 5 : 3))
+  if (
+    stopReason !== undefined &&
+    (!hasEnd || !['window-end', 'budget-reached'].includes(stopReason))
+  )
+    return false
+  return validSpendFields(start, keys - (hasEnd ? 5 : 3) - Number(stopReason !== undefined))
 }
 
 function validStart(value: unknown): value is FactoryStart {
@@ -210,12 +217,17 @@ export async function recordFactoryStart(
     result: FactoryStartResult | undefined,
     cardIds: readonly string[],
     stepRanges?: readonly FactoryStepRange[],
+    stopReason?: LimitReason,
   ) =>
     save(
       {
         ...identity,
         cardIds,
-        ...(result !== undefined && { endedAt: new Date().toISOString(), result }),
+        ...(result !== undefined && {
+          endedAt: new Date().toISOString(),
+          result,
+          ...(stopReason !== undefined && { stopReason }),
+        }),
         ...(stepRanges !== undefined && { stepRanges }),
       },
       readFactoryRecord(files, at).lastSkip,
