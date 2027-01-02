@@ -9,6 +9,7 @@ type Attempt = StepProjection & {
 type History = Map<string, Map<string, Attempt>>
 
 function record(history: History, observation: Attempt) {
+  if (observation.kind === 'loop') return
   const { step, round, attempt } = observation
   const attempts = history.get(step) ?? new Map<string, Attempt>()
   const key = JSON.stringify([round, attempt])
@@ -34,7 +35,7 @@ function observe(history: History, event: FleetEvent) {
       state: status,
       measurement: event.data,
     })
-  } else if (isStepEvent(event) && event.data.kind !== 'loop') {
+  } else if (isStepEvent(event)) {
     record(history, { ...observed, state: 'running', ...event.data })
   } else if (event.type === FLEET_V2_SNAPSHOT || event.type === 'pair.fleet.v1.run.snapshot') {
     for (const { executions, ...step } of event.data.steps) {
@@ -42,6 +43,17 @@ function observe(history: History, event: FleetEvent) {
         record(history, { ...observed, ...step, attempt: executions })
       }
     }
+  }
+}
+
+// Resolve the diagnosis only after folding any explicit outcome for this attempt.
+function withFaultOutcome(attempt: Attempt): Attempt {
+  const { fault, state } = attempt
+  if (!fault || state !== 'running') return attempt
+  return {
+    ...attempt,
+    state: 'failed',
+    reason: [fault.kind, fault.detail].filter(Boolean).join(' — '),
   }
 }
 
@@ -113,9 +125,10 @@ export function runDetail(run: RunProjection, events: readonly FleetEvent[]): Ru
   for (const event of events) observe(history, event)
   // Snapshots list loop containers separately and omit step kinds.
   const loops = new Set(run.loops?.map(loop => loop.step))
-  const names = new Set([...Object.keys(run.steps), ...history.keys()])
+  const projected = new Map(Object.entries(run.steps))
+  const names = new Set([...projected.keys(), ...history.keys()])
   const steps = Array.from(names, name => {
-    const step = Object.hasOwn(run.steps, name) ? run.steps[name] : undefined
+    const step = projected.get(name)
     if (step && (step.kind === 'loop' || (!step.kind && loops.has(name)))) {
       history.delete(step.step)
       return { ...step, attempts: [] }
@@ -123,7 +136,7 @@ export function runDetail(run: RunProjection, events: readonly FleetEvent[]): Ru
     if (step?.attempt && step.state !== 'pending') {
       record(history, { ...without(step, 'startedAt', 'endedAt'), attempt: step.attempt })
     }
-    const attempts = Array.from(history.get(name)?.values() ?? []).sort(
+    const attempts = Array.from(history.get(name)?.values() ?? [], withFaultOutcome).sort(
       (a, b) => (a.round ?? 0) - (b.round ?? 0) || a.attempt - b.attempt,
     )
     const latest = attempts.at(-1)
