@@ -225,10 +225,18 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
       expect((await call(path)).status).toBe(401)
     })
 
-    it.each(['/v1/enroll-codes', '/auth/logout'])(
-      'AC1 requires a session for POST %s',
-      async path => {
-        expect((await call(path, { origin: access.origin }, 'POST')).status).toBe(401)
+    it('AC1 requires a session for POST /v1/enroll-codes', async () => {
+      expect((await call('/v1/enroll-codes', { origin: access.origin }, 'POST')).status).toBe(401)
+    })
+
+    it.each(['missing', 'expired'])(
+      'PR1002-02 AC4 offers sign-in on logout when the session is %s',
+      async state => {
+        const cookie = state === 'expired' ? await session(new Date(0)) : {}
+        const response = await call('/auth/logout', { ...cookie, origin: access.origin }, 'POST')
+        expect(response.status).toBe(401)
+        expect(response.headers.get('content-type')).toContain('text/html')
+        expect(await response.text()).toContain('href="/auth/login"')
       },
     )
 
