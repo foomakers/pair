@@ -92,9 +92,10 @@ describe('card-read-pm-agnostic.integration', () => {
         gh,
         `#!/usr/bin/env node
 const args = process.argv.slice(2)
-const [group, command] = args
+const command = args[1] === '--paginate' ? args[2] : args[1]
+if (args[0] !== 'api') throw new Error('Expected REST')
 const json = value => console.log(JSON.stringify(value))
-if (group === 'repo' && command === 'view') {
+if (command === 'repos/{owner}/{repo}') {
   console.log('owner/repo')
 } else {
   require('node:fs').appendFileSync(${JSON.stringify(calls)}, command + '\\n')
@@ -103,15 +104,16 @@ if (group === 'repo' && command === 'view') {
       number: index + 1, title: 'Listed bug', type: { name: 'Bug' },
       state: 'open', body: 'x'.repeat(16000), labels: [], assignees: [],
     })))
-  } else if (group === 'project' && command === 'list') {
-    json({ projects: [{ id: 'board', title: 'Delivery' }] })
-  } else if (command === 'graphql') {
-    const query = args.find(arg => arg.startsWith('query='))
-    json({ data: { repository: Object.fromEntries(Array.from(
-      query.matchAll(/(card\\d+):issue/g), ([, alias]) => [alias, { projectItems: { nodes: [{
-        project: { id: 'board' }, fieldValueByName: { name: 'Ready' },
-      }] } }],
-    )) } })
+  } else if (command.startsWith('orgs/owner/projectsV2?')) {
+    json([{ number: 1, node_id: 'board', title: 'Delivery' }])
+  } else if (command.includes('/fields?')) {
+    json([{ id: 5, name: 'Status', data_type: 'single_select' }])
+  } else if (command.includes('/items?')) {
+    json(Array.from({ length: 11 }, (_, index) => ({
+      content_type: 'Issue',
+      content: { number: index + 1, repository_url: 'https://api.github.com/repos/owner/repo' },
+      fields: [{ id: 5, value: { name: { raw: 'Ready' } } }],
+    })))
   } else {
     console.error('individual issue read unavailable')
     process.exitCode = 1
@@ -139,7 +141,12 @@ if (group === 'repo' && command === 'view') {
       )
       const commands = readFileSync(calls, 'utf8').trim().split('\n')
       expect(commands[0]).toMatch(/^repos\/\{owner\}\/\{repo\}\/issues\?/)
-      expect(commands.slice(1)).toEqual(includeStatus ? ['list', 'graphql', 'list', 'graphql'] : [])
+      const group = [
+        'orgs/owner/projectsV2?per_page=100',
+        'orgs/owner/projectsV2/1/fields?per_page=100',
+        'orgs/owner/projectsV2/1/items?per_page=100&fields=5',
+      ]
+      expect(commands.slice(1)).toEqual(includeStatus ? [...group, ...group] : [])
     },
   )
 })

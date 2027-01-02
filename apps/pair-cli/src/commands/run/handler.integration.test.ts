@@ -4118,24 +4118,30 @@ Design: not required
       'gh',
       `#!/bin/sh
 case "$1 $2" in
-  'repo view') printf 'acme/pair' ;;
-  'project list')
-    printf '%s' '${JSON.stringify({ projects: boardFailure ? [{ id: 'P1', title: 'Pair' }] : [] })}'
-    ;;
-  'issue view')
+  'api repos/{owner}/{repo}') printf 'acme/pair' ;;
+  'api repos/'*'/issues/'[0-9] | 'api repos/'*'/issues/'[0-9][0-9])
     for arg do [ "$arg" != '-q' ] || exit 0; done
+    card=\${2##*/}
     labels='[]'
-    if [ "$3" = '9' ]; then labels='[{"name":"wanted"}]'; fi
-    printf '{"title":"Story %s","body":"","labels":%s,"state":"OPEN"}' "$3" "$labels"
+    if [ "$card" = '9' ]; then labels='[{"name":"wanted"}]'; fi
+    printf '{"title":"Story %s","body":"","labels":%s,"state":"open"}' "$card" "$labels"
     ;;
-  'api graphql')
-    for arg do
-      if [ "$arg" = "n=$PAIR_TEST_BOARD_OUTAGE" ]; then
-        printf 'HTTP 503\\nRetry-After: 0\\n' >&2
-        exit 1
-      fi
-    done
-    printf '%s' '{"data":{"repository":{"issue":{"projectItems":{"nodes":[{"project":{"id":"P1"},"fieldValueByName":{"name":"Draft"}}]}}}}}'
+  'api --paginate')
+    case "$3" in
+      *projectsV2[?]*)
+        printf '%s' '${JSON.stringify(boardFailure ? [{ node_id: 'P1', number: 1, title: 'Pair' }] : [])}'
+        ;;
+      */fields[?]*) printf '%s' '[{"id":5,"name":"Status","data_type":"single_select","options":[]}]' ;;
+      *'&q='*)
+        card=\${3##*&q=}
+        if [ "$card" = "$PAIR_TEST_BOARD_OUTAGE" ]; then
+          printf 'HTTP 503\\nRetry-After: 0\\n' >&2
+          exit 1
+        fi
+        printf '[{"content_type":"Issue","content":{"number":%s,"repository_url":"https://api.github.com/repos/acme/pair"},"fields":[{"id":5,"value":{"name":{"raw":"Draft"}}}]}]' "$card"
+        ;;
+      *) exit 3 ;;
+    esac
     ;;
   "api "*/dependencies/blocked_by[?]*)
     case "$2" in

@@ -53,7 +53,8 @@ pair "Create a new user story: 'As a user, I want to [functionality] so that [be
 #### Via GitHub CLI:
 
 ```bash
-gh issue create --title "User Story: [Title]" --body "[Description]" --label "user story,P1" --project "[project title]"
+gh api "repos/{owner}/{repo}/issues" -f title="User Story: [Title]" -f body="[Description]" -f "labels[]=user story" -f "labels[]=P1"
+# Then add it to the board: see "Adding Issues to Projects" below
 ```
 
 ### User Story Template
@@ -101,7 +102,8 @@ pair "Break down user story #[story_number] into development tasks and create Gi
 #### Manual Task Creation:
 
 ```bash
-gh issue create --title "Task: [Title]" --body "[Description]" --label "task,P1" --milestone "[Sprint]" --project "[project title]"
+gh api "repos/{owner}/{repo}/issues" -f title="Task: [Title]" -f body="[Description]" -f "labels[]=task" -f "labels[]=P1" -F milestone=[milestone_number]
+# Then add it to the board: see "Adding Issues to Projects" below
 ```
 
 ### Task Template
@@ -210,7 +212,7 @@ pair "Set issue #123 to high priority by moving to top of Todo column"
 pair "Organize backlog by priority with P0 items at top"
 
 # Via labels (if using label-based approach)
-gh issue edit 123 --add-label "P0"
+gh api "repos/{owner}/{repo}/issues/123/labels" -f "labels[]=P0"
 ```
 
 #### Advantages:
@@ -419,9 +421,10 @@ Then: Move issue to "Done" column
 
 ```bash
 # Developer workflow
-gh issue edit 123 --add-label "in-progress" --assignee "@me"
-gh issue edit 123 --remove-label "in-progress" --add-label "in-review"
-gh issue edit 123 --remove-label "in-review" --add-label "done"
+gh api "repos/{owner}/{repo}/issues/123/labels" -f "labels[]=in-progress"
+gh api "repos/{owner}/{repo}/issues/123/assignees" -f "assignees[]=$(gh api user -q .login)"
+gh api -X DELETE "repos/{owner}/{repo}/issues/123/labels/in-progress" && gh api "repos/{owner}/{repo}/issues/123/labels" -f "labels[]=in-review"
+gh api -X DELETE "repos/{owner}/{repo}/issues/123/labels/in-review" && gh api "repos/{owner}/{repo}/issues/123/labels" -f "labels[]=done"
 ```
 
 #### Using Board for Status
@@ -456,13 +459,14 @@ pair "Update GitHub issue #[issue_number] status to 'In Progress' and assign to 
 
 ```bash
 # Move to refinement
-gh issue edit [issue_number] --add-label "refined"
+gh api "repos/{owner}/{repo}/issues/[issue_number]/labels" -f "labels[]=refined"
 
 # Mark as in progress
-gh issue edit [issue_number] --remove-label "refined" --assignee "@me"
+gh api -X DELETE "repos/{owner}/{repo}/issues/[issue_number]/labels/refined"
+gh api "repos/{owner}/{repo}/issues/[issue_number]/assignees" -f "assignees[]=$(gh api user -q .login)"
 
 # Mark for review
-gh issue edit [issue_number] --add-label "needs-review"
+gh api "repos/{owner}/{repo}/issues/[issue_number]/labels" -f "labels[]=needs-review"
 ```
 
 ### GitHub Projects Status Updates (when using board columns)
@@ -493,7 +497,8 @@ pair "Add GitHub issue #[issue_number] to project board and set status to Todo"
 #### Via GitHub CLI:
 
 ```bash
-gh project item-add [project_number] --item [issue_url]
+gh api -X POST "orgs/[ORG]/projectsV2/[project_number]/items" -f type=Issue -f owner=[ORG] -f repo=[REPO] -F number=[issue_number]
+# User-owned board: users/[USERNAME]/projectsV2/…
 ```
 
 ### Automated Board Integration
@@ -510,16 +515,16 @@ Issues automatically appear on project boards when:
 
 ```bash
 # Open user stories ready for development
-gh issue list --label "user story,refined" --state open
+gh api --paginate "repos/{owner}/{repo}/issues?labels=user%20story,refined&state=open" -q '.[] | select(.pull_request | not)'
 
 # High priority tasks assigned to me
-gh issue list --label "task,P0" --assignee "@me"
+gh api --paginate "repos/{owner}/{repo}/issues?labels=task,P0&assignee=[login]" -q '.[] | select(.pull_request | not)'
 
 # All blocked items
-gh issue list --label "blocked" --state open
+gh api --paginate "repos/{owner}/{repo}/issues?labels=blocked&state=open" -q '.[] | select(.pull_request | not)'
 
 # Issues in current sprint
-gh issue list --milestone "[Sprint Name]"
+gh api --paginate "repos/{owner}/{repo}/issues?milestone=[milestone_number]" -q '.[] | select(.pull_request | not)'
 ```
 
 ## Best Practices

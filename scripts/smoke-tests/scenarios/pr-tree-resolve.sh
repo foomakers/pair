@@ -230,6 +230,35 @@ resolve_pr_tree '#420'
 check "named-but-unreadable keeps its number" 420 "$PR_NUM"
 check "…and renders the numbered spelling" "unknown — PR #420 unreadable" "$(render_tree_row)"
 
+# --- The DEFAULT read (REST), against a stubbed `gh` (#939) ---
+unset -f pr_view_json
+# shellcheck source=/dev/null
+source "$RESOLVER"
+GH_OUT=""
+gh() {
+  printf '%s\n' "$2" >>"$CALL_LOG"
+  [ -z "$GH_OUT" ] || printf '%s\n' "$GH_OUT"
+}
+: >"$CALL_LOG"
+GH_OUT="$(printf 'feature/US-382\n%s\n420\nrisk:yellow' "$HEAD_SHA")"
+resolve_pr_tree 420
+check "a number reads the pull"            "repos/{owner}/{repo}/pulls/420" "$(cat "$CALL_LOG")"
+check "…and its fields are parsed"         match:420:risk:yellow "$TREE_MATCH:$PR_NUM:$PR_LABELS"
+: >"$CALL_LOG"
+resolve_pr_tree ""
+check "no argument looks up the branch"    "repos/{owner}/{repo}/pulls?head={owner}:feature/US-382&state=all&per_page=100" "$(cat "$CALL_LOG")"
+git checkout -q -b 'fix/#9'
+: >"$CALL_LOG"
+GH_OUT=""
+resolve_pr_tree ""
+contains "the branch is URL-encoded"       "head={owner}:fix/%239&" "$(cat "$CALL_LOG")"
+check "an empty listing ⇒ no PR"           none:1 "$TREE_MATCH:$NO_PR_ON_BRANCH"
+git checkout -q --detach HEAD
+resolve_pr_tree ""
+check "detached ⇒ unknown, never 'no PR'"  unknown:0 "$TREE_MATCH:$NO_PR_ON_BRANCH"
+git checkout -q feature/US-382
+unset -f gh
+
 # --- No leaked temp files from the stderr sink, on any arm ---
 if [ -n "${PR_ERR:-}" ] && [ -e "$PR_ERR" ]; then
   log_fail "the stderr sink was not released: $PR_ERR"

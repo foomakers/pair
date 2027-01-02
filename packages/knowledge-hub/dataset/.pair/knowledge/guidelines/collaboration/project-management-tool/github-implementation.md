@@ -204,17 +204,14 @@ npm install -g @github/github-mcp-server
 
 ```bash
 # Fallback commands when MCP unavailable
-gh project list --owner [ORG]
+gh api "orgs/[ORG]/projectsV2"   # user-owned: users/[USERNAME]/projectsV2
 
-# --project takes the project's TITLE, never its node ID and never its number
-# (gh 2.97 documents "-p, --project title"; numbers belong to `gh project`).
-# Both flags need the `project` OAuth scope: gh auth refresh -s project
-# Passing it at create time is what makes the item a board member —
-# see "Item Visibility: Membership and Assignee" below for why that matters
-# and for the Step 2b path when this flag is not used.
-gh issue create --project "[project title]"
-# Add --assignee "[login]" only when explicitly supplied.
-gh pr create --assignee "[login]" --project "[project title]"
+# REST create has no project field: add the returned number to the board
+# (Step 2b below; needs the `project` OAuth scope: gh auth refresh -s project).
+# See "Item Visibility: Membership and Assignee" for why membership matters.
+gh api "repos/{owner}/{repo}/issues" -f title="[title]" -F body=@[file]
+gh api "repos/{owner}/{repo}/pulls" -f title="[title]" -f head="[branch]" -f base="[base]" -F body=@[file]
+# Add -f "assignees[]=[login]" (issue) only when explicitly supplied.
 ```
 
 ### API Integration
@@ -229,11 +226,21 @@ gh pr create --assignee "[login]" --project "[project title]"
 The **issue**-comment mechanism (distinct from the PR-review comments documented under Code Review below) — what `/write-issue $mode: comment` resolves for `github-projects`. It writes nothing but the comment: body, labels and project-board fields are untouched.
 
 ```bash
-gh issue comment <issue-number> --body "PR: https://github.com/<org>/<repo>/pull/<n>"
+gh api "repos/{owner}/{repo}/issues/<issue-number>/comments" -f body="PR: https://github.com/<org>/<repo>/pull/<n>"
 
 # re-run check: comments carry no caller id, so posting twice leaves two comments
-gh issue view <issue-number> --json comments --jq '.comments[].body'
+gh api --paginate "repos/{owner}/{repo}/issues/<issue-number>/comments" --jq '.[].body'
 ```
+
+## Calls that stay GraphQL
+
+Every other call here is REST. These have no REST equivalent:
+
+- The board linked to the repository, read only when `pm-project` is absent from way-of-working.md (`repository.projectsV2`).
+- The installation-token login (`viewer { login }`), only when `gh api user` fails.
+- Draft to ready: `gh pr ready <n>`.
+- Auto-merge: `gh pr merge <n> --auto --squash`.
+- Closing references: read `closingIssuesReferences`, write `addCloseIssueReferences` (recipe below).
 
 ## Code Review & PR Management
 
@@ -243,7 +250,7 @@ Use this recipe only when the resolved PM item is a GitHub issue. Resolve its **
 
 Read the PR's `closingIssuesReferences` through `gh api graphql` (query `repository(owner: $owner, name: $repo) { pullRequest(number: $pr) { closingIssuesReferences(first: 100, after: $endCursor) { nodes { number repository { nameWithOwner } } pageInfo { hasNextPage endCursor } } } }`). Start with a null `$endCursor` and page until exhausted. Report `native-linked` only if a node's exact repository and issue number match the resolved item. An inaccessible or incomplete read is `fallback` with the reason and manual-link remedy. Closing on merge requires the adopted explicit story closure and board cascade as well.
 
-On republish, if the complete read confirms the association is missing on a PR targeting the default branch, get the exact story issue and PR node IDs with `gh issue view` and `gh pr view` using each object's repository and `--json id`. Apply [`addCloseIssueReferences`](https://docs.github.com/en/graphql/reference/issues#addcloseissuereferences) using those IDs, then re-read the exact association. If it is still missing, report `not-linked` with the reason and manual-link remedy.
+On republish, if the complete read confirms the association is missing on a PR targeting the default branch, get the exact story issue and PR node IDs with `gh api repos/{owner}/{repo}/issues/{n} --jq .node_id` and `gh api repos/{owner}/{repo}/pulls/{n} --jq .node_id`, using each object's repository. Apply [`addCloseIssueReferences`](https://docs.github.com/en/graphql/reference/issues#addcloseissuereferences) using those IDs, then re-read the exact association. If it is still missing, report `not-linked` with the reason and manual-link remedy.
 
 ```sh
 gh api graphql -f query='mutation($issue:ID!,$pr:ID!){addCloseIssueReferences(input:{issueId:$issue,pullRequestIds:[$pr]}){issue{id}}}' \
@@ -281,9 +288,9 @@ mcp__github__pull_request_review_write:
 
 ```bash
 # When MCP is unavailable
-gh pr review [PR_NUMBER] --approve --body "Review summary"
-gh pr review [PR_NUMBER] --request-changes --body "Changes needed: ..."
-gh pr review [PR_NUMBER] --comment --body "Feedback: ..."
+gh api "repos/{owner}/{repo}/pulls/[PR_NUMBER]/reviews" -f event=APPROVE -f body="Review summary"
+gh api "repos/{owner}/{repo}/pulls/[PR_NUMBER]/reviews" -f event=REQUEST_CHANGES -f body="Changes needed: ..."
+gh api "repos/{owner}/{repo}/pulls/[PR_NUMBER]/reviews" -f event=COMMENT -f body="Feedback: ..."
 ```
 
 #### Pending Review Workflow (Multi-Comment Reviews)
@@ -321,7 +328,7 @@ mcp__github__pull_request_review_write:
 
 #### CLI Coverage Gap — Multi-Comment / Inline-Line-Comment Reviews
 
-**The MCP-First path above has no CLI-only equivalent today.** `gh pr review` (the CLI fallback used elsewhere in this section) only ever produces a single summary-body review — it accepts no per-line, per-file comment. On a CLI-first harness (see the [agent-harness framework](../../technical-standards/ai-development/agent-harness/README.md)), `/review` therefore cannot produce inline comments through `gh pr review` the way the MCP path does.
+**The MCP-First path above has no CLI-only equivalent today.** the single-body CLI fallback used elsewhere in this section only ever produces a single summary-body review — it accepts no per-line, per-file comment. On a CLI-first harness (see the [agent-harness framework](../../technical-standards/ai-development/agent-harness/README.md)), `/review` therefore cannot produce inline comments through that single-body call the way the MCP path does.
 
 **Remedy — the GitHub REST reviews endpoint accepts inline comments directly**, and `gh api` can drive it without MCP:
 
@@ -371,9 +378,9 @@ mcp__github__merge_pull_request:
 
 ```bash
 # When MCP is unavailable
-gh pr merge [PR_NUMBER] --squash --subject "[#ID] feat: description" --body "Details"
-gh pr merge [PR_NUMBER] --merge
-gh pr merge [PR_NUMBER] --rebase
+# merge_method: squash | merge | rebase; sha pins the reviewed head (refused when it moved)
+gh api -X PUT "repos/{owner}/{repo}/pulls/[PR_NUMBER]/merge" -f merge_method=squash -f sha="[head sha]" \
+  -f commit_title="[#ID] feat: description" -f commit_message="Details"
 ```
 
 ### Hierarchy Queries
@@ -440,11 +447,11 @@ mcp__github__issue_write:
 | Assignee           | Open, on the board, green — and absent from the assignee-filtered view teams read   |
 | Project membership | Open, assigned, green — and absent from the board entirely                          |
 
-**Board membership is explicit on GitHub**: an issue and a project item are **distinct objects**. `mcp__github__issue_write` has **no project field at all**, and `gh issue create` produces only the issue **unless you pass `--project`**. Either way membership is a separate decision, made by `--project` at create time or by `addProjectV2ItemById` afterwards (Step 2b below). This is tool-specific — on tools where membership is implicit, the guide says so; never assume the GitHub shape elsewhere.
+**Board membership is explicit on GitHub**: an issue and a project item are **distinct objects**. `mcp__github__issue_write` has **no project field at all**, and a REST issue create produces only the issue. Either way membership is a separate write, `POST …/projectsV2/{n}/items` (Step 2b below). This is tool-specific — on tools where membership is implicit, the guide says so; never assume the GitHub shape elsewhere.
 
-**Both membership writes need the `project` OAuth scope.** `--project` (on `gh issue create`, `gh pr create`, `gh issue edit --add-project`) and the `addProjectV2ItemById` mutation are both refused by a default `gh auth login` token: `your authentication token is missing required scopes [project]`. Grant it once with `gh auth refresh -s project` — the same scope the `projectV2` queries in Steps 1-3 need, and the same one the token the MCP server runs with must carry. `gh` resolves the project **before** it creates the issue, so a missing scope fails the whole command and **no issue is created**: nothing is half-written, and re-running after the refresh is safe.
+**Board reads and writes need the `project` OAuth scope.** A default `gh auth login` token lacks it. Grant it once with `gh auth refresh -s project` — the same scope Steps 1-3 need, and the same one the token the MCP server runs with must carry.
 
-**A missing-scope error is reported, never worked around by dropping `--project`.** Retrying without the flag succeeds and lands on exactly the defect this section exists to remove — open, assigned, green, off the board. Same discipline as the status write below: report it, never silently degrade to a create that skips membership.
+**A missing-scope error is reported, never worked around by skipping the add.** A create without membership lands on exactly the defect this section exists to remove — open, assigned, green, off the board. Same discipline as the status write below.
 
 Resolve assignment per [way-of-working.md](../../../../adoption/tech/way-of-working.md): an omitted create assignee stays unassigned without warning. When explicitly supplied, set it as part of the create and report rejection.
 
@@ -467,25 +474,19 @@ mcp__github__issue_write:
 ```
 
 ```bash
-# CLI fallback — one shot: --project takes the project's TITLE, never its node
-# ID and never its number, and the project is the one named in way-of-working.md.
-# Needs the `project` OAuth scope (gh auth refresh -s project); without it the
-# command fails and creates NOTHING — report that, never retry without --project.
-gh issue create --title "[title]" --body-file [file] --project "[project title]"
-# Add --assignee "[login]" only when explicitly supplied.
+# CLI fallback — create, then Step 2b with the returned number.
+gh api "repos/{owner}/{repo}/issues" -f title="[title]" -F body=@[file]
+# Add -f "assignees[]=[login]" only when explicitly supplied.
 
-# Without --project (or after any MCP create): membership is still missing.
-# Run Step 2b below — it is idempotent, so it is safe to run unconditionally.
-#
-# No project named in way-of-working.md at all: omit --project AND skip Step 2b.
-# That is the Step 1 no-project outcome, not a workaround — there is no board to
-# be absent from, so the item is not invisible.
+# After any create (MCP or CLI) membership is still missing: run Step 2b below.
+# No project named in way-of-working.md at all: skip Step 2b. That is the Step 1
+# no-project outcome, not a workaround — there is no board to be absent from.
 
-# Existing issue — run only when an assignee was explicitly supplied; --add-assignee adds without replacing
-gh issue edit [NUMBER] --add-assignee "[login]"
+# Existing issue — only when an assignee was explicitly supplied; adds without replacing
+gh api "repos/{owner}/{repo}/issues/[NUMBER]/assignees" -f "assignees[]=[login]"
 ```
 
-A pull request needs the same write: `gh pr create --assignee "[login]"`. A PR's `author` is **not** its `assignees`, so an author-only PR is invisible in an assignee-filtered view.
+A pull request needs the same write: `gh api repos/{owner}/{repo}/issues/{n}/assignees -f "assignees[]=[login]"`. A PR's `author` is **not** its `assignees`, so an author-only PR is invisible in an assignee-filtered view.
 
 **If the assignee cannot be resolved** (not a repository collaborator, org/SSO restriction): **report it** — never drop it silently, which reproduces the invisibility this recipe exists to prevent.
 
@@ -493,34 +494,21 @@ A pull request needs the same write: `gh pr create --assignee "[login]"`. A PR's
 
 Update the project board status field for intermediate transitions (Todo → Refined, Refined → In Progress) and final transitions (→ Done).
 
-**Important**: The project board status field is separate from the issue state (open/closed). Updating the issue body text `**Status**: Refined` is **not** the same as updating the board field. Always update the board field via GraphQL mutation.
+**Important**: The project board status field is separate from the issue state (open/closed). Updating the issue body text `**Status**: Refined` is **not** the same as updating the board field. Always update the board field through REST Projects v2 (`orgs/{org}/…`; a user-owned board uses `users/{username}/…`). A host without it (GitHub Enterprise Server before 3.20) answers 404: report it, never fall back to GraphQL.
 
 #### Step 1: Discover Project and Field IDs
 
 ```bash
-# Find project ID, status field ID, and option IDs
-gh api graphql -f query='{
-  organization(login: "[ORG]") {
-    projectV2(number: [PROJECT_NUMBER]) {
-      id
-      fields(first: 20) {
-        nodes {
-          ... on ProjectV2SingleSelectField {
-            id name
-            options { id name }
-          }
-        }
-      }
-    }
-  }
-}'
+# Status field ID (numeric) and option IDs; [PROJECT_NUMBER] is the board's number
+gh api --paginate "orgs/[ORG]/projectsV2/[PROJECT_NUMBER]/fields?per_page=100" \
+  --jq '.[] | select(.name == "Status") | {id, options: [.options[] | {id, name: .name.raw}]}'
 ```
 
 **Branch on the discovery outcome — this is where "there is no board" is observed, before any item lookup:**
 
 | Discovery outcome                                    | Meaning                                                           | Next                                                      |
 | ---------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------- |
-| A project id + status field id                       | The board exists                                                  | Step 2                                                    |
+| A status field id                                    | The board exists                                                  | Step 2                                                    |
 | The query **succeeded** and returned **no project**  | No project is configured — there is no board field to write at all | **Skip Steps 2-3** — there is no board field to write; the membership step **no-ops** (see Step 2b) |
 | The query **failed** (error, 404, permission denied) | Unknown — not evidence of absence                                 | **Report it.** Never a no-op, never "board write skipped" |
 
@@ -529,21 +517,11 @@ Keep the last two apart: "no project configured" is a **successful** query with 
 #### Step 2: Find the Item ID for the Issue
 
 ```bash
-# Paginate project items to find the issue
-gh api graphql -f query='{
-  organization(login: "[ORG]") {
-    projectV2(number: [PROJECT_NUMBER]) {
-      items(first: 50) {
-        pageInfo { hasNextPage endCursor }
-        nodes {
-          id
-          content { ... on Issue { number } }
-        }
-      }
-    }
-  }
-}'
-# Use pageInfo.endCursor for pagination if needed
+# `q` is a text match: filter by exact number and repository. `--paginate` follows every page;
+# no match ⇒ repeat without `q` before concluding "not a member".
+gh api --paginate "orgs/[ORG]/projectsV2/[PROJECT_NUMBER]/items?per_page=100&q=[ISSUE_NUMBER]" \
+  --jq '.[] | select(.content_type == "Issue" and .content.number == [ISSUE_NUMBER]
+    and (.content.repository_url | endswith("/repos/[ORG]/[REPO]"))) | .id'
 ```
 
 **Branch on the result — an empty id is a state, not an error to ignore:**
@@ -555,45 +533,22 @@ gh api graphql -f query='{
 
 (The "no project configured at all" outcome is not reachable here — it is observed in **Step 1**, whose table above owns it.)
 
-Never carry an empty id into Step 3: `updateProjectV2ItemFieldValue` fails with `gh: Could not resolve to a node with the global id of ''`. **And never treat the empty id as "board write skipped" and report success** — a silently skipped board write is exactly how an item ends up open, assigned, green, and absent from the board. Paginate to the last page before concluding "not an item": a match on page 3 that was never fetched looks identical to no match.
+Never carry an empty id into Step 3: the write has no item to address. **And never treat the empty id as "board write skipped" and report success** — a silently skipped board write is exactly how an item ends up open, assigned, green, and absent from the board. Paginate to the last page before concluding "not an item": a match on page 3 that was never fetched looks identical to no match.
 
 **When the issue belongs to more than one project**: target the project named in [way-of-working.md](../../../../adoption/tech/way-of-working.md). Never take the first project found.
 
-#### Step 2b: Add the Issue as a Project Item (idempotent — safe as an unconditional precondition)
+#### Step 2b: Add the Issue as a Project Item
 
-Reached whenever Step 2 found nothing, and safe to run even when it found something (see **Idempotent** below) — so the conditional shape is an optimisation, never a requirement. Membership must exist before the status field can be written — the field lives on the **item**, not on the issue.
-
-`[PROJECT_ID]` below comes from **Step 1**: run it first when you arrive here straight from the create recipe rather than through Step 2.
+Reached whenever Step 2 found nothing. Membership must exist before the status field can be written — the field lives on the **item**, not on the issue.
 
 ```bash
-# Get the issue's node id, then add it to the project
-ISSUE_NODE_ID=$(gh api graphql -f query='{
-  repository(owner: "[ORG]", name: "[REPO]") {
-    issue(number: [ISSUE_NUMBER]) { id }
-  }
-}' --jq '.data.repository.issue.id')
-
-# Abort if the lookup yielded nothing — same empty-id discipline as Step 3.
-# An empty value would send contentId: "" and corrupt the mutation instead of failing.
-[ -n "$ISSUE_NODE_ID" ] || { echo "issue node id lookup failed — aborting" >&2; exit 1; }
-
-# Parameterised, never interpolated into the query document: values travel as
-# GraphQL variables (-F), so an unexpected value fails cleanly rather than
-# rewriting the query. Returns the item id — feed it straight into Step 3.
-# Needs the `project` OAuth scope, exactly like --project on the create:
-# gh auth refresh -s project. A missing scope is reported, never skipped.
-gh api graphql \
-  -f query='mutation($project: ID!, $content: ID!) {
-    addProjectV2ItemById(input: { projectId: $project, contentId: $content }) {
-      item { id }
-    }
-  }' \
-  -F project="[PROJECT_ID]" \
-  -F content="$ISSUE_NODE_ID" \
-  --jq '.data.addProjectV2ItemById.item.id'
+# Returns the item id — feed it straight into Step 3.
+# Needs the `project` OAuth scope: gh auth refresh -s project. A missing scope is reported, never skipped.
+gh api -X POST "orgs/[ORG]/projectsV2/[PROJECT_NUMBER]/items" \
+  -f type=Issue -f owner="[ORG]" -f repo="[REPO]" -F number=[ISSUE_NUMBER] --jq .id
 ```
 
-**Idempotent**: `addProjectV2ItemById` on an issue that is already an item returns that existing item instead of duplicating it, so this step is safe to run unconditionally — including as a precondition of every status write, without a preceding existence check. Prefer that unconditional shape: a Step 2 that returned a stale or partially-paginated result otherwise reaches Step 3 with no membership.
+Add only when Step 2 (paged to the end) found no item, then read the item back: `gh api "orgs/[ORG]/projectsV2/[PROJECT_NUMBER]/items/[ITEM_ID]"`.
 
 **No project configured at all**: a project with **no board at all** has no field to write, so the membership step **no-ops** — it is **never a HALT** for a project that legitimately has no board. This is its own degradation, and it is **not** the one in [canonical-states.md](canonical-states.md): that document's write rule 5 **HALTs** when a board _exists_ but no board state maps to the target macrostate. Nor is it the D4 readiness fallback ([definition-of-ready-and-done.md](definition-of-ready-and-done.md)), which is a board that exists and lacks a _Ready column_.
 
@@ -604,15 +559,10 @@ The no-op applies **only** to the Step 1 outcome "discovery succeeded and return
 Requires an item id from Step 2 or Step 2b — the item exists by this point, by construction.
 
 ```bash
-# Transition to any status (e.g., Ready, In Progress, Done)
-gh api graphql -f query='mutation {
-  updateProjectV2ItemFieldValue(input: {
-    projectId: "[PROJECT_ID]"
-    itemId: "[ITEM_ID]"
-    fieldId: "[STATUS_FIELD_ID]"
-    value: { singleSelectOptionId: "[TARGET_STATUS_OPTION_ID]" }
-  }) { projectV2Item { id } }
-}'
+# Transition to any status (e.g., Ready, In Progress, Done). -F sends the field id as a number.
+# The response carries `fields` with the new value: read it back from there.
+gh api -X PATCH "orgs/[ORG]/projectsV2/[PROJECT_NUMBER]/items/[ITEM_ID]" \
+  -F "fields[][id]=[STATUS_FIELD_ID]" -f "fields[][value]=[TARGET_STATUS_OPTION_ID]"
 ```
 
 #### Common Transitions
@@ -620,12 +570,12 @@ gh api graphql -f query='mutation {
 | Transition | When | Triggered by |
 |-----------|------|-------------|
 | Todo → Refined | Story refinement complete | `/refine-story` via `/write-issue $status: Ready` |
-| Refined → In Progress | Implementation starts | `/implement` — **writes the board field directly** (`/write-issue` Step 7b applied **by reference**: membership → a read that confirms it → the status mutation above) |
+| Refined → In Progress | Implementation starts | `/implement` — **writes the board field directly** (`/write-issue` Step 7b applied **by reference**: membership → a read that confirms it → the status write above) |
 | In Progress → Done | PR merged + issue closed | `/review` merge step |
 
 ### Issue Close (Post-Merge)
 
-Close the issue after merge. The board status transition to Done should happen via the mutation above; closing the issue updates only the issue state.
+Close the issue after merge. The board status transition to Done should happen via the write above; closing the issue updates only the issue state.
 
 #### MCP-First Approach
 
@@ -644,7 +594,7 @@ mcp__github__issue_write:
 
 ```bash
 # Close issue
-gh issue close [NUMBER] --reason completed
+gh api -X PATCH "repos/{owner}/{repo}/issues/[NUMBER]" -f state=closed -f state_reason=completed
 ```
 
 ## PR state flow — required checks & branch protection
@@ -679,12 +629,12 @@ Stated plainly rather than assumed away: with neither setting applied, `pair-exp
 **Variables used by every snippet in this section** — defined once, and every call below uses the **same single-variable form** `repos/$REPO/…` (never a two-variable owner+name form, which is what produces `repos/owner/owner/repo/…` and a 404 when `REPO` already holds `owner/repo`):
 
 ```bash
-REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"   # owner/repo — matches `github.repository`
+REPO="$(gh api "repos/{owner}/{repo}" --jq .full_name)"   # owner/repo — matches `github.repository`
 PR=<pr-number>
-# `--repo "$REPO"` like every other call here: unpinned, `gh pr view` resolves the number
+# `--repo "$REPO"` like every other call here: unpinned, `{owner}/{repo}` resolves
 # against the CWD's `origin`, which is not `$REPO` whenever `REPO` was supplied from CI
 # (`github.repository`) or the block runs from an agent worktree.
-HEAD_SHA="$(gh pr view "$PR" --repo "$REPO" --json headRefOid -q .headRefOid)"
+HEAD_SHA="$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)"
 ```
 
 **Token prerequisite (why a commit status, not a check run).** The Checks API (`POST /repos/{owner}/{repo}/check-runs`) is writable **only by a GitHub App installation token**: with an ordinary user token or PAT it answers `403 You must authenticate via a GitHub App`. The skills that publish the verdict (`/publish-pr` Phase 5, `/review` Step 5.4) run agent-side with exactly that ordinary token **whenever no dedicated review identity is configured** — the default — so on that path a check run is not an option for them. The **commit-statuses API** accepts the same token and branch protection treats a status **context** as a required check identically. The token needs `repo:status` (classic PAT) / `Commit statuses: write` (fine-grained); inside a workflow that is `permissions: statuses: write`.
@@ -715,7 +665,7 @@ A **dedicated review identity** is a second principal — a GitHub App installat
 
 Only a GitHub **App** types as `"Bot"`. A bot _user_ is an ordinary account: without the login clause its approving review satisfies `pair-explicit-approval` exactly like a human's, and a `risk:red` PR with green gates and an APPROVED verdict would reach `ready-to-merge` with no human involvement at all. That is why `Review identity: bot-user` **requires** `REVIEW_IDENTITY_LOGIN` (below), why `review_identity_exclusion_ok` treats a bot-user identity without it as **not healthy** (⇒ `halt`), and why this is a mechanism rather than a rule stated in prose. With it in place, adopting an identity never relaxes the 🔴 rule and a `risk:red` pull request still needs a second human account (ADR-018, amendment 2026-08-28). Two mechanisms live side by side deliberately — the identity signs the ordinary review, a human signs the 🔴 one.
 
-**MANDATORY for BOTH forms — the identity must NOT be an account that opens pull requests in this repository.** Provision a **separate** principal for reviewing, even where an automation already runs under a machine account. This is not a bot-user-only rule: a GitHub App authors pull requests as `<app-slug>[bot]` — the login shape Dependabot appears under — so the cheapest setup, ONE credential for the whole unattended pipeline — the agent that opens the pull request and the review flow alike — hits the rule exactly as a shared bot user does. GitHub rejects a self-authored review action (`422 Can not request changes on your own pull request`), so an identity that is also the PR author cannot deliver the verdict as a review at all: `identity_verdict_event` degrades it to the COMMENT form, and the native APPROVE the light row would authorize is unobtainable on every PR that account opened. The concrete cases are an unattended-delivery project that implements and publishes as `acme-bot` and then declares `Review identity: bot-user` pointing at the same `acme-bot`, and the same project with one App named as both publisher and `Review identity: app`. **Each form's per-run health probe checks it** — the App path in step 6 probe 3, the bot-user path in its `ACTING` comparison — so the misconfiguration is a `halt` before any host write rather than a `422` discovered mid-review. The App probe compares **both** login shapes `gh` can return for one Bot actor: `app/<app-slug>` from the GraphQL read (`gh pr view --json author`) and `<app-slug>[bot]` from the REST one (`gh api repos/{owner}/{repo}/pulls/{n} --jq .user.login`). Comparing one shape only leaves the gate inert on the path that emits the other, which is the same mid-write `422` with an extra step.
+**MANDATORY for BOTH forms — the identity must NOT be an account that opens pull requests in this repository.** Provision a **separate** principal for reviewing, even where an automation already runs under a machine account. This is not a bot-user-only rule: a GitHub App authors pull requests as `<app-slug>[bot]` — the login shape Dependabot appears under — so the cheapest setup, ONE credential for the whole unattended pipeline — the agent that opens the pull request and the review flow alike — hits the rule exactly as a shared bot user does. GitHub rejects a self-authored review action (`422 Can not request changes on your own pull request`), so an identity that is also the PR author cannot deliver the verdict as a review at all: `identity_verdict_event` degrades it to the COMMENT form, and the native APPROVE the light row would authorize is unobtainable on every PR that account opened. The concrete cases are an unattended-delivery project that implements and publishes as `acme-bot` and then declares `Review identity: bot-user` pointing at the same `acme-bot`, and the same project with one App named as both publisher and `Review identity: app`. **Each form's per-run health probe checks it** — the App path in step 6 probe 3, the bot-user path in its `ACTING` comparison — so the misconfiguration is a `halt` before any host write rather than a `422` discovered mid-review. The App probe compares **both** login shapes `gh` can return for one Bot actor: `app/<app-slug>` from the GraphQL read (`author.login`) and `<app-slug>[bot]` from the REST one (`gh api repos/{owner}/{repo}/pulls/{n} --jq .user.login`). Comparing one shape only leaves the gate inert on the path that emits the other, which is the same mid-write `422` with an extra step.
 
 **MANDATORY when CHANGING `Review identity` on a repository with pull requests already open — drain them first.** `pair-review` is **dual-form**: a check run on an `app` identity, a commit status on every other mode (`pair_review_publication_mode`). The form is resolved **independently** by `/publish-pr` at PR creation and by `/review` at Step 5.4, so a pull request published under one value of `Review identity` and reviewed under another ends up with two independent records under **one required context** — a PR opened while `none` keeps a `pending` **commit status** named `pair-review`, and the later App review publishes a **check run** of the same name. Which record branch protection honours is host-defined; if it honours the stale pending status the PR is unmergeable with nothing in the flow to clear it. Same rule as `pair-explicit-approval`'s (§ [PR state flow — required checks & branch protection](#pr-state-flow--required-checks--branch-protection)): **one producer per required context**. Two exits, and a project must take one:
 
@@ -794,7 +744,7 @@ Recommended because it is the only form that unlocks the Checks API, and because
    # labels endpoint needs). Overwrite it unsaved and that write is refused — a refusal the
    # flow declares NON-BLOCKING, so every review on the App path reports `pr-state label:
    # not applied` and the board view the labels drive stays permanently empty. Scope the
-   # label write to this variable: `GH_TOKEN=$SESSION_GH_TOKEN gh pr edit …`.
+   # label write to this variable: `GH_TOKEN=$SESSION_GH_TOKEN gh api …/issues/$PR/labels …`.
    SESSION_GH_TOKEN="${GH_TOKEN:-}"
    export SESSION_GH_TOKEN
    GH_TOKEN="$(printf '%s' "$TOKEN_JSON" | jq -r '.token // empty')"
@@ -813,13 +763,13 @@ Recommended because it is the only form that unlocks the Checks API, and because
 5. **Verify ONCE, at setup** — the probes that can only be answered by WRITING. A read probe cannot prove a write grant, and a `403` discovered later lands mid-flow, after `pair-review` was already published. Every probe below runs with that installation token, and none of them runs per review (step 6 is the per-run health check):
 
    ```bash
-   REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
+   REPO="$(gh api "repos/{owner}/{repo}" --jq .full_name)"
    PR=<pr-number>                                    # an open PR to probe against
    # PINNED, like the `repos/$REPO/…` calls below: unpinned this reads the CWD's `origin`,
    # so a `$REPO` supplied from CI (`github.repository`) that differs from the checkout's
    # origin yields a FOREIGN head SHA and probe 1 answers `422 No commit found for SHA` —
    # an error the diagnosis below does not cover, met while debugging App setup.
-   HEAD_SHA="$(gh pr view "$PR" --repo "$REPO" --json headRefOid -q .headRefOid)"
+   HEAD_SHA="$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)"
 
    # 1. checks: write — leaves a `pair-identity-probe` check run on $HEAD_SHA (see the note below).
    gh api "repos/$REPO/check-runs" -X POST -f name=pair-identity-probe \
@@ -868,11 +818,11 @@ Recommended because it is the only form that unlocks the Checks API, and because
    #    away. Reading the author and not comparing it would leave the one-App setup (same
    #    credential publishes the PR and reviews it) to fail on the first write instead.
    #    TWO LOGIN SHAPES, and both are compared, because `gh` renders a Bot actor
-   #    differently per API: `gh pr view --json author` goes through
-   #    GraphQL and answers
+   #    differently per API: a GraphQL
+   #    `author.login` read answers
    #    `app/<slug>`, while the REST read (`gh api "repos/$REPO/pulls/$PR" --jq
    #    .user.login`) answers `<slug>[bot]`. MEASURED on a public App-authored PR:
-   #      gh pr view 14276 --repo cli/cli --json author -q .author.login ⇒ app/dependabot
+   #      GraphQL author.login (cli/cli PR 14276)                  ⇒ app/dependabot
    #      gh api repos/cli/cli/pulls/14276 --jq .user.login              ⇒ dependabot[bot]
    #    Comparing against ONE shape leaves the gate INERT on the path that emits the other:
    #    health passes, the whole review runs, and only the final submission answers
@@ -894,7 +844,7 @@ Recommended because it is the only form that unlocks the Checks API, and because
    #    native review and meet `422 Can not request changes on your own pull request`
    #    mid-write, the expensive diagnosis this probe promises to prevent. Unknown
    #    authorship is unknown health, exactly as an unset $APP_SLUG is below.
-   if ! PR_AUTHOR="$(gh pr view "$PR" --repo "$REPO" --json author -q .author.login)" || [ -z "$PR_AUTHOR" ]; then
+   if ! PR_AUTHOR="$(gh api "repos/$REPO/pulls/$PR" --jq .user.login)" || [ -z "$PR_AUTHOR" ]; then
      echo "review-identity: the pull request's author could not be read, so the author comparison could not run — unknown authorship is unknown health. Not a grant problem: check \$PR and the token's access to this pull request." >&2
      PERMS_OK=0
    else
@@ -1078,7 +1028,7 @@ case "$PERM" in write | admin) PERMS_OK=1 ;; esac
 # declared `Review identity: bot-user`) plus a transient author read resolved HEALTHY and
 # HALTed mid-review on the host's `422 Can not request changes on your own pull request`.
 # Unknown authorship is unknown health, and it names itself like every other cause here.
-if ! PR_AUTHOR="$(gh pr view "$PR" --repo "$REPO" --json author -q .author.login)" || [ -z "$PR_AUTHOR" ]; then
+if ! PR_AUTHOR="$(gh api "repos/$REPO/pulls/$PR" --jq .user.login)" || [ -z "$PR_AUTHOR" ]; then
   echo "review-identity: the pull request's author could not be read, so the author comparison could not run — unknown authorship is unknown health. Not a grant problem: 'gh api user' answered '$ACTING'. Check \$PR and this PAT's access to the pull request." >&2
   PERMS_OK=0
 elif [ "$ACTING" = "$PR_AUTHOR" ]; then
@@ -1129,7 +1079,7 @@ Two containments are worth stating on the host page, because this is where someo
 
 ### Provision the `pr-state:*` labels (once per repository)
 
-Labels are never auto-created: `gh pr edit --add-label pr-state:to-be-reviewed` fails with `not found` until they exist.
+Labels are never auto-created: provision them before first use, so each carries its colour and description.
 
 ```bash
 gh label create "pr-state:to-be-reviewed" --color "fbca04" --description "PR open, not yet cleared" --force
@@ -1261,10 +1211,10 @@ jobs:
           set -euo pipefail
           HEAD_SHA="$PAYLOAD_HEAD" BASE_SHA="$PAYLOAD_BASE" AUTHOR="$PAYLOAD_AUTHOR"
           if [ -z "$HEAD_SHA" ]; then
-            PR_JSON="$(gh pr view "$PR" --repo "$REPO" --json headRefOid,baseRefOid,author)"
-            HEAD_SHA="$(printf '%s' "$PR_JSON" | jq -r .headRefOid)"
-            BASE_SHA="$(printf '%s' "$PR_JSON" | jq -r .baseRefOid)"
-            AUTHOR="$(printf '%s' "$PR_JSON" | jq -r .author.login)"
+            PR_JSON="$(gh api "repos/$REPO/pulls/$PR")"
+            HEAD_SHA="$(printf '%s' "$PR_JSON" | jq -r .head.sha)"
+            BASE_SHA="$(printf '%s' "$PR_JSON" | jq -r .base.sha)"
+            AUTHOR="$(printf '%s' "$PR_JSON" | jq -r .user.login)"
           fi
           { echo "head=$HEAD_SHA"; echo "base=$BASE_SHA"; echo "author=$AUTHOR"; } >>"$GITHUB_OUTPUT"
           gh api "repos/$REPO/statuses/$HEAD_SHA" -X POST \
@@ -1303,7 +1253,7 @@ jobs:
           source .pair/knowledge/assets/pr-state.sh
           # Labels read FRESH from the API (property 4), not from the event payload:
           # a payload snapshot is stale the moment a second label event lands.
-          PR_LABELS="$(gh pr view "$PR" --repo "$REPO" --json labels --jq '[.labels[].name] | join(" ")')"
+          PR_LABELS="$(gh api "repos/$REPO/pulls/$PR" --jq '[.labels[].name] | join(" ")')"
           TIER="$(resolve_tier "$PR_LABELS")"
           STATE=success
           DESC="tier $TIER — explicit approval not required"
@@ -1316,7 +1266,7 @@ jobs:
             # identity by login — the clause that covers a bot USER account, which types
             # as "User" and the type clause therefore does NOT reject).
             # Use the REST reviews endpoint — it is the only one carrying BOTH the
-            # account type and the reviewed commit. `gh pr view --json reviews` exposes
+            # account type and the reviewed commit. The GraphQL `reviews` read exposes
             # `author.login` and NO bot flag whatsoever, so filtering there on a
             # bot-exclusion field matches nothing and silently yields 0 approvals.
             # `--paginate` (no per_page cap): reviews accumulate over a PR's life, so
@@ -1429,7 +1379,7 @@ At 🔴 the primary path is a **non-author human approving review**, and GitHub 
 /approve <head-sha>
 ```
 
-— the exact body [`solo_approval_token_body`](../../../assets/pr-state.sh) generates, e.g. `/approve $(gh pr view "$PR" --json headRefOid -q .headRefOid)`. The `issue_comment` trigger re-runs the job, which decides in **two stages that both have to pass**.
+— the exact body [`solo_approval_token_body`](../../../assets/pr-state.sh) generates, e.g. `/approve $(gh api "repos/{owner}/{repo}/pulls/$PR" --jq .head.sha)`. The `issue_comment` trigger re-runs the job, which decides in **two stages that both have to pass**.
 
 **Stage 1 — the comment.** Every field it decides on is one the **host** asserts:
 
@@ -1530,7 +1480,7 @@ Applying branch protection **before** the two contexts ever report makes every P
    # The single-human declaration. WITHOUT it the token still works, but only from a
    # non-author human — which a one-person repository does not have.
    gh variable set PAIR_SOLO_APPROVAL_TOKEN --repo "$REPO" --body true
-   gh pr comment "$PR" --body "/approve $HEAD_SHA"
+   gh api "repos/$REPO/issues/$PR/comments" -f body="/approve $HEAD_SHA"
    gh api "repos/$REPO/commits/$HEAD_SHA/status" \
      --jq '.statuses[] | select(.context=="pair-explicit-approval") | "\(.state) — \(.description)"'
    ```
@@ -1554,7 +1504,7 @@ Applying branch protection **before** the two contexts ever report makes every P
 
 The recipe above is not a design sketch: every branch of it was executed end-to-end on a disposable repository (labels → workflow → contexts observed → protection `PUT` with `enforce_admins: true` → one PR per tier). What the host actually did:
 
-| Scenario | Merge attempt result (`gh pr merge --admin`) |
+| Scenario | Merge attempt result (admin merge) |
 | --- | --- |
 | 🟢, `pair-review` **pending** | blocked — `Required status check "pair-review" is pending.` |
 | 🟢, `pair-review` **failure** (CHANGES-REQUESTED) | blocked — `Required status check "pair-review" is failing.` |

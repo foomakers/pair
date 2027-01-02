@@ -14,7 +14,7 @@
 #   .pair/knowledge/guidelines/quality-assurance/quality-model.md  (§3.2 fail-safe, §4 matrix)
 #
 # Usage (in a provider's pipeline, e.g. GitHub Actions):
-#   PR_LABELS="$(gh pr view "$PR" --json labels -q '.labels[].name')"  # tags only
+#   PR_LABELS="$(gh api "repos/{owner}/{repo}/pulls/$PR" -q '.labels[].name')"  # tags only
 #   source tier-resolve.sh
 #   TIER="$(resolve_tier "$PR_LABELS")"
 

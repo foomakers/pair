@@ -114,7 +114,7 @@ export class HostError extends Error {
 }
 
 // The canonical hash of a card body: sha256 over the body exactly as the adapter's
-// `readCard` returned it (for GitHub, `gh issue view --json body -q .body`'s stdout, as the
+// `readCard` returned it (for GitHub, `gh api repos/{owner}/{repo}/issues/{n} -q .body`'s stdout, as the
 // pre-extraction `cycle-state.mjs cardHash` hashed it — so a handoff stamped before US-492 still
 // compares equal).
 export const canonicalCardHash = body => `sha256:${createHash('sha256').update(String(body ?? '')).digest('hex')}`

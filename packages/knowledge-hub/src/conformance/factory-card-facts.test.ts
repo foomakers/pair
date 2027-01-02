@@ -59,19 +59,14 @@ const rows = {
 }
 const fail = message => { console.error(message); process.exit(1) }
 
-if (args[0] === 'repo' && args[1] === 'view') {
+if (args[1] === 'repos/{owner}/{repo}') {
   console.log('owner/repo')
-} else if (args[0] === 'project' && args[1] === 'list') {
-  json({ projects: [{ id: 'P1', title: 'Delivery', number: 1 }] })
-} else if (args[0] === 'issue' && args[1] === 'view' && rows[args[2]]) {
-  const row = rows[args[2]]
-  const card = { ...row, state: row.state.toUpperCase(), stateReason: row.state_reason?.toUpperCase(), projectItems: [] }
-  if (args.includes('-q')) console.log(card.body)
-  else json(Object.fromEntries(args[args.indexOf('--json') + 1].split(',').map(key => [key, card[key]])))
-} else if (args[0] === 'api' && args[1] === 'graphql' && args.some(arg => arg.includes('fieldValueByName'))) {
-  json({ data: { repository: { issue: { projectItems: { nodes: [{
-    project: { id: 'P1' }, fieldValueByName: { name: 'Ready' },
-  }] } } } } })
+} else if (args[2]?.startsWith('orgs/owner/projectsV2?')) {
+  json([{ node_id: 'P1', title: 'Delivery', number: 1 }])
+} else if (args[2]?.includes('/fields?')) {
+  json([{ id: 5, name: 'Status', data_type: 'single_select' }])
+} else if (args[2]?.includes('/items?')) {
+  json([{ content_type: 'Issue', content: rows[10], fields: [{ id: 5, value: { name: { raw: 'Ready' } } }] }])
 } else if (args[0] === 'api') {
   const path = args.find(arg => arg.startsWith('repos/'))?.split('?')[0]
   const match = /\\/issues(?:\\/(\\d+))?(?:\\/(.*))?$/.exec(path ?? '')
@@ -287,7 +282,7 @@ describe('Factory card facts (#920 AC4)', () => {
     const { cards } = workflowCards(host, { cards: '40', factoryFacts: ['status'] })
 
     expect(cards[0]).toMatchObject({ id: '40', closed: true })
-    expect(calls()).not.toMatch(/fieldValueByName/)
+    expect(calls()).not.toMatch(/projectsV2/)
   })
 
   it('reads no enrichment for an explicit empty factory fact list', () => {
@@ -295,7 +290,7 @@ describe('Factory card facts (#920 AC4)', () => {
     const { cards } = workflowCards(host, { cards: '10', factoryFacts: [] })
 
     expect(cards[0].id).toBe('10')
-    expect(calls()).not.toMatch(/projectItems|project list|\/parent|\/dependencies\//)
+    expect(calls()).not.toMatch(/projectsV2|\/parent|\/dependencies\//)
   })
 
   it('preserves story inventory and board status for workflow callers', () => {

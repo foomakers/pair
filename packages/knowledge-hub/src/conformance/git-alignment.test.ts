@@ -637,8 +637,12 @@ const pr = {
   merged: fs.existsSync(receipt), merge_commit_sha: '${base}',
 }
 let result
-if (args[0] === 'pr' && args[1] === 'merge') fs.writeFileSync(receipt, args.join(' '))
-else if (endpoint.endsWith('/pulls/42')) result = pr
+if (args[0] === 'api' && args.includes('PUT') && endpoint.endsWith('/pulls/42/merge')) {
+  const data = JSON.parse(fs.readFileSync(0, 'utf8'))
+  if (data.sha !== pr.head.sha) throw new Error('Expected a merge pinned to the reviewed head')
+  fs.writeFileSync(receipt, data.sha)
+  result = { merged: true }
+} else if (endpoint.endsWith('/pulls/42')) result = pr
 else if (endpoint.includes('/pulls?state=all')) result = [pr]
 else if (endpoint.endsWith('/branches/main')) result = { commit: { sha: '${base}' }, protected: false }
 else if (endpoint.includes('/protection')) {
