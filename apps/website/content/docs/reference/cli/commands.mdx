@@ -845,7 +845,7 @@ Preview shows the effective card selection and the reason for each result. See [
 
 `pair-cli factory run <line>` shows the workflow, cards, parallelism, and limits before starting. A named line runs without a selection prompt. Unfinished runs resume first and count toward the line's maximum. If there are no cards to run, the command prints `none selected` and exits successfully.
 
-The command uses the sole adopted factory by default and falls back to the shipped `default` factory, with the [`pr` and `batch` lines](/docs/reference/factory-yaml#shipped-presets). If several factories are adopted, choose one by name or by file.
+The command uses the sole adopted factory by default and falls back to the shipped `default` factory, with the [`pr`, `batch` and `night` lines](/docs/reference/factory-yaml#shipped-presets). If several factories are adopted, choose one by name or by file.
 
 ```bash
 pair-cli factory run pr --dry-run
@@ -875,7 +875,7 @@ pair-cli factory tick
 pair-cli factory tick --factory demo
 ```
 
-`tick` starts due lines in the sole adopted factory and returns after the launcher records each start. Use `--factory` with an adopted name or file path to choose among several factories. With no adopted factory or configured schedules, it exits successfully without output. Manual lines are ignored.
+`tick` starts due lines in the sole adopted factory and returns after the launcher records each start. Use `--factory` with a name or file path to choose a factory. Pass `--factory default` to include the shipped [night schedule](/docs/reference/factory-yaml#night) when there is no project override. With no selected factory or configured schedules, it exits successfully without output. Manual lines are ignored.
 
 For the [Factory YAML example](/docs/reference/factory-yaml#scheduled-starts), a tick at 02:15 UTC can print `nightly: started (this machine)`. A second tick during that occurrence prints `nightly: skipped (not due)`. Each run logs to a file under `automation/factory/` in the working area.
 
@@ -912,6 +912,7 @@ pair-cli factory status --factory demo --starts 3 --json
 | Active PID, Last skip | PID of the live local launcher, and the last recorded skip time and reason, when available. |
 | Parallel limit, Min. interval | The line's current concurrency limit and minimum interval between scheduled starts. |
 | Started at, Result | Start time and result for each listed start. A line with no recorded starts shows `never`. Recorded results are `ok`, `failed`, or `interrupted`. An unfinished start shows `running` while its launcher is active or `interrupted` if it stopped without recording a result. An unreadable record shows its error alongside the other lines. |
+| Cards, Stop reason | Card IDs recorded for that start and the limit reached, if any. A clean stop can show `ok` with `window-end` or `budget-reached`. JSON includes `cardIds` and, when recorded, `stopReason`. |
 | Time spent / limit, Tokens spent / limit | Each start's telemetry-based spend beside the line's current duration and token limits, when configured. |
 
 For each finished or interrupted start, spend sums the retained telemetry attributed to that start. Time is the sum of step durations in milliseconds, so parallel steps can contribute more than the elapsed time. A known token subtotal is marked `incomplete` if some counts or card telemetry are missing. An unmeasured duration or token total appears as `unknown` (`null` in JSON). Older records without telemetry attribution also show `unknown`.

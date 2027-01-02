@@ -20,7 +20,10 @@ type TimerStatus =
   | { installed: boolean; interval: number | null }
   | { installed: null; interval: null; error: string }
 type Spend = { durationMs: number | null; tokens: { value: number | null; incomplete: boolean } }
-type StartStatus = { startedAt: string; result: FactoryStartResult | 'running'; spend: Spend }
+type StartStatus = Pick<FactoryStart, 'startedAt' | 'cardIds' | 'stopReason'> & {
+  result: FactoryStartResult | 'running'
+  spend: Spend
+}
 type Limits = NonNullable<ResolvedFactoryLine['limits']> | null
 type SpendStep = {
   durationMs: number
@@ -243,6 +246,8 @@ function lineStatus(
           (!Number.isFinite(acquiredAt) || Date.parse(startedAt) >= acquiredAt)
         return {
           startedAt,
+          cardIds: start.cardIds,
+          ...(start.stopReason !== undefined && { stopReason: start.stopReason }),
           result: result ?? (running ? 'running' : 'interrupted'),
           spend: startSpend(
             result === undefined && running ? [] : stepsWithinStart(start, getSteps),
@@ -260,6 +265,13 @@ const againstLimit = (spent: string, limit: number | undefined, unit = '') =>
 const formatTokens = ({ value, incomplete }: Spend['tokens']) =>
   value === null ? 'unknown' : `${value}${incomplete ? ' (incomplete)' : ''}`
 
+const startDetails = (start: StartStatus | undefined, emptyResult: string) => [
+  start?.startedAt ?? '—',
+  start?.result ?? emptyResult,
+  start?.cardIds.join(', ') || '—',
+  start?.stopReason ?? '—',
+]
+
 function startCells(
   start: StartStatus | undefined,
   limits: Limits,
@@ -273,8 +285,7 @@ function startCells(
     tokenText = formatTokens(tokens)
   }
   return [
-    start?.startedAt ?? '—',
-    start?.result ?? emptyResult,
+    ...startDetails(start, emptyResult),
     againstLimit(timeText, limits?.['duration-minutes'], ' min'),
     againstLimit(tokenText, limits?.['token-budget']),
   ]
@@ -317,6 +328,8 @@ function printStatusTable(lines: readonly LineStatus[]): void {
     'Min. interval',
     'Started at',
     'Result',
+    'Cards',
+    'Stop reason',
     'Time spent / limit',
     'Tokens spent / limit',
   ]

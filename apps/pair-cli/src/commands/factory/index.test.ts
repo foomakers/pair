@@ -337,11 +337,13 @@ describe('factory validate (#920 AC1, AC2)', () => {
   })
 
   it.each(['linux', 'darwin'] as const)(
-    'finds the adopted factory from a nested directory on %s',
+    'finds the adopted schedule from a nested directory on %s (#932 AC1)',
     async platform => {
-      const { output, code } = await validate(valid, 'demo', platform)
+      const schedule = valid + "    cron: '0 1 * * *'\n    timezone: UTC\n"
+      const { output, code } = await validate(schedule, 'demo', platform)
       expect(code).toBe(0)
       expect(output).toContain(`${project}/.pair/adoption/tech/factories/demo.yaml`)
+      expect(output).toContain('Cron: 0 1 * * * (UTC)')
     },
   )
 
@@ -513,6 +515,7 @@ async function preview(
   tracker: Awaited<ReturnType<typeof hostProcess.runHostProcess>>,
   name = 'demo',
 ) {
+  vi.spyOn(checkout, 'mainCheckoutOrCwd').mockReturnValue(project)
   const fs = factoryFiles(previewDefinition)
   fs.writeFileSync(factsScript, '')
   const writes = [
@@ -607,6 +610,7 @@ describe('factory run resolution (#927 AC1–AC3, AC5, AC7)', () => {
   ])(
     'previews the resolved line and cards without writing',
     async (definition, flags, expected) => {
+      vi.spyOn(checkout, 'mainCheckoutOrCwd').mockReturnValue(project)
       const fs = factoryFiles(definition)
       fs.writeFileSync(factsScript, '')
       vi.spyOn(hostProcess, 'runHostProcess').mockResolvedValue(trackerCards(card('52', 'Ship it')))
