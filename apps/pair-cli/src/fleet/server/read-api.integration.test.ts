@@ -101,6 +101,201 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
     expect((await states())['rnr_example']).toEqual(['offline', seen])
   })
 
+  describe('overview (#887 AC1, AC2, AC5)', () => {
+    const repo = 'foomakers/pair'
+    const other = 'foomakers/other'
+    const path = `/v1/repos/${REPO}/overview`
+    const provenance = { protocol: 1, source: 'pair-hub', observedAt: T0.toISOString() }
+    const hello = FLEET_EXAMPLES['pair.fleet.v1.runner.hello'].data
+    const step = FLEET_EXAMPLES['pair.fleet.v1.telemetry.row'].data
+    const ledger = { schema: 2, workflow: 'implement', durationMs: 100, tokens: step.tokens }
+    const seed = async (events: Doc[], credential = 'c1') => {
+      expect((await post(events, credential)).status).toBe(200)
+    }
+    const overview = async (period = 'day', scope = repo) => {
+      const res = await get(`/v1/repos/${encodeURIComponent(scope)}/overview?period=${period}`)
+      expect(res.status).toBe(200)
+      return (await res.json()) as { machines: Doc[]; runs: Doc[]; attention: Doc[]; tokens: Doc[] }
+    }
+
+    it('discovers distinct repositories from hello and history, including before any run', async () => {
+      expect(await json('/v1/repos')).toMatchObject({ ...provenance, repos: [] })
+      await seed([
+        ev('runner.hello', 1, 'rnr_example', { data: { ...hello, repos: [repo, other] } }),
+        ev('run.snapshot', 2),
+        ev('run.ended', 3, 'rnr_example', { pairrepo: 'foomakers/past' }),
+      ])
+      expect(await json('/v1/repos')).toMatchObject({
+        repos: [other, repo, 'foomakers/past'],
+      })
+    })
+
+    it('returns empty collections when no machines or history match', async () => {
+      expect(await overview()).toMatchObject({
+        ...provenance,
+        repo,
+        machines: [],
+        runs: [],
+        attention: [],
+        tokens: [],
+      })
+    })
+
+    it('lists both online machines, active runs and parked requests oldest first without free text', async () => {
+      const older = '2026-12-22T13:00:00.000Z'
+      const newer = '2026-12-22T14:00:00.000Z'
+      for (const [runner, credential, time] of [
+        ['rnr_example', 'c1', newer],
+        ['rnr_other', 'c2', older],
+      ] as const) {
+        await seed(
+          [
+            ev('runner.hello', 1, runner, { time }),
+            ev('run.snapshot', 2, runner, {
+              time,
+              data: {
+                ...FLEET_EXAMPLES['pair.fleet.v1.run.snapshot'].data,
+                steps: [{ step: 'review', state: 'running', summary: 'Private prompt' }],
+              },
+            }),
+            ev('run.started', 3, runner, { pairrun: 'waiting', time }),
+            ev('step.parked', 4, runner, { pairrun: 'waiting', time }),
+            ev('run.ended', 5, runner, { pairrun: 'waiting', time: T0.toISOString() }),
+          ],
+          credential,
+        )
+      }
+      const view = await overview()
+      expect(view.machines).toMatchObject([
+        { runnerId: 'rnr_example', state: 'online', protocol: 2, slots: 2 },
+        { runnerId: 'rnr_other', state: 'online', protocol: 2, slots: 2 },
+      ])
+      const active = {
+        repo,
+        runId: 'implement-878',
+        card: '878',
+        state: 'running',
+        progress: { done: 0, total: 1 },
+      }
+      expect(view.runs).toMatchObject([
+        {
+          ...active,
+          runnerId: 'rnr_example',
+          observedAt: newer,
+          source: 'pair-runner/rnr_example',
+        },
+        { ...active, runnerId: 'rnr_other', observedAt: older, source: 'pair-runner/rnr_other' },
+      ])
+      const request = {
+        repo,
+        runId: 'waiting',
+        card: '878',
+        step: 'review',
+        state: 'needs-decision',
+      }
+      expect(view.attention).toMatchObject([
+        { ...request, runnerId: 'rnr_other', observedAt: older },
+        { ...request, runnerId: 'rnr_example', observedAt: newer },
+      ])
+      expect(JSON.stringify(view)).not.toMatch(/One decision is pending|Private prompt/)
+    })
+
+    it('preserves runner observation, source and hub contact when offline', async () => {
+      const observedAt = plus(-2000).toISOString()
+      await seed([ev('runner.hello', 1, 'rnr_example', { time: observedAt })])
+      expect((await overview()).machines).toMatchObject([{ state: 'online' }])
+      clock = plus(181_000)
+      expect(await overview()).toMatchObject({
+        observedAt: clock.toISOString(),
+        machines: [
+          {
+            state: 'offline',
+            lastContact: T0.toISOString(),
+            observedAt,
+            source: 'pair-runner/rnr_example',
+          },
+        ],
+      })
+    })
+
+    it('isolates identical runner, run and card IDs across scopes, including status and tokens', async () => {
+      await seed([
+        ev('runner.hello', 1, 'rnr_example', { data: { ...hello, repos: [repo, other] } }),
+        ev('run.snapshot', 2),
+        ev('run.snapshot', 3, 'rnr_example', { pairrepo: other }),
+        ev('step.parked', 4, 'rnr_example', { pairrepo: other }),
+        ev('run.ended', 5, 'rnr_example', { pairrepo: other }),
+        ev('telemetry.row', 6, 'rnr_example', { pairrepo: other, time: T0.toISOString() }),
+      ])
+      await seed([ev('runner.hello', 1, 'rnr_other')], 'c2')
+      const first = await overview()
+      expect(first).toMatchObject({
+        machines: [{ runnerId: 'rnr_example' }, { runnerId: 'rnr_other' }],
+        runs: [{ repo, state: 'running', card: '878' }],
+        attention: [],
+        tokens: [],
+      })
+      expect(JSON.stringify(first)).not.toContain(other)
+      expect(await overview('day', other)).toMatchObject({
+        machines: [{ runnerId: 'rnr_example' }],
+        runs: [],
+        attention: [{ repo: other, card: '878' }],
+        tokens: [{ measured: 1440, unknown: 1 }],
+      })
+    })
+
+    it('marks incompatible stored presence and excludes its runs, requests and tokens', async () => {
+      await seed([
+        ev('runner.hello', 1),
+        ev('run.snapshot', 2),
+        ev('step.parked', 3, 'rnr_example', { pairrun: 'waiting' }),
+        ev('run.ended', 4, 'rnr_example', { pairrun: 'waiting' }),
+        ev('telemetry.row', 5, 'rnr_example', { time: T0.toISOString() }),
+      ])
+      // Emulate a hub downgrade. Live ingestion rejects unsupported hellos atomically.
+      await db.query("UPDATE presence SET doc = jsonb_set(doc, '{protocol}', '[99]')")
+      expect(await overview()).toMatchObject({
+        machines: [{ runnerId: 'rnr_example', protocol: 'unsupported' }],
+        runs: [],
+        attention: [],
+        tokens: [],
+      })
+    })
+
+    it('groups step and supervisor usage by UTC hour or day, ignoring duplicate run totals', async () => {
+      const first = '2026-12-16T00:00:00.000Z'
+      const today = '2026-12-22T00:00:00.000Z'
+      const tokens = { ...step.tokens, written: { source: 'estimated', value: 12 } }
+      const supervisor = { ...ledger, type: 'supervisor', tokens }
+      const row = (seq: number, time: string, data: Doc) =>
+        ev('telemetry.row', seq, 'rnr_example', { time, data })
+      await seed([
+        ev('runner.hello', 1),
+        row(2, '2026-12-15T23:59:59.999Z', step),
+        row(3, first, step),
+        row(4, today, supervisor),
+        row(5, '2026-12-22T14:59:59.000Z', step),
+        row(6, '2026-12-22T14:59:59.500Z', supervisor),
+        row(7, T0.toISOString(), { ...ledger, type: 'run', status: 'done', steps: 1 }),
+      ])
+      expect((await overview()).tokens).toEqual([
+        { start: today, measured: 1200, estimated: 12, unknown: 1 },
+        { start: '2026-12-22T14:00:00.000Z', measured: 2640, estimated: 12, unknown: 2 },
+      ])
+      expect((await overview('week')).tokens).toEqual([
+        { start: first, measured: 1440, estimated: 0, unknown: 1 },
+        { start: today, measured: 3840, estimated: 24, unknown: 3 },
+      ])
+    })
+
+    it.each([`${path}?period=month`, '/v1/repos/*/overview?period=day'])(
+      'rejects an invalid period or wildcard scope on %s',
+      async url => {
+        expect((await get(url)).status).toBe(400)
+      },
+    )
+  })
+
   describe('runs', () => {
     const order = [
       { step: 'verify', state: 'ok' },

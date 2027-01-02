@@ -7,7 +7,7 @@ import { createCode, enroll, revokeSelf } from './enrollment'
 import { readBody, Refusal, type Reply } from './http'
 import { ingest } from './ingest'
 import { pollLogRequest, readStepLog } from './logs'
-import { listRunners, listRuns, readRun, requireLocal } from './read-api'
+import { listRepos, listRunners, listRuns, readOverview, readRun, requireLocal } from './read-api'
 import { fleetAsset } from './ui'
 
 export interface FleetServerOptions {
@@ -34,13 +34,16 @@ async function health(db: Pool): Promise<Reply> {
   }
 }
 
-function read(path: RegExp, answerRead: (params: readonly string[]) => Promise<Reply>): Route {
+function read(
+  path: RegExp,
+  answerRead: (params: readonly string[], query: URLSearchParams) => Promise<Reply>,
+): Route {
   return {
     method: 'GET',
     path,
     handle: async (request, params) => {
       requireLocal(request)
-      return answerRead(params)
+      return answerRead(params, queryOf(request))
     },
   }
 }
@@ -115,6 +118,10 @@ function routes({ db, now }: Required<FleetServerOptions>): readonly Route[] {
     },
     ...logRoutes({ db, now }),
     read(/^\/v1\/runners$/, () => listRunners(db, now())),
+    read(/^\/v1\/repos$/, () => listRepos(db, now())),
+    read(/^\/v1\/repos\/([^/]+)\/overview$/, ([repo], query) =>
+      readOverview(db, repo!, query.get('period'), now()),
+    ),
     read(/^\/v1\/repos\/([^/]+)\/runs$/, ([repo]) => listRuns(db, repo!)),
     read(/^\/v1\/repos\/([^/]+)\/runs\/([^/]+)$/, ([repo, key]) => readRun(db, repo!, key!)),
   ]
