@@ -371,6 +371,21 @@ steps:
       })
     })
 
+    // #889 F-889-02: incompatible runners stay excluded after changing repositories.
+    it('excludes an incompatible runner from history even after its advertised repository changes', async () => {
+      await seed([
+        ev('runner.hello', 1),
+        ev('run.snapshot', 2),
+        ev('telemetry.row', 3, 'rnr_example', { time: T0.toISOString(), data: step }),
+      ])
+      await seed([ev('runner.hello', 1, 'rnr_other'), ev('run.snapshot', 2, 'rnr_other')], 'c2')
+      await db.query(
+        "UPDATE presence SET doc = jsonb_set(jsonb_set(doc, '{protocol}', '[99]'), '{repos}', '[\"foomakers/other\"]') WHERE runner_id = 'rnr_example'",
+      )
+      const { runs } = await json(`/v1/repos/${REPO}/runs`)
+      expect(runs.map(run => run['runnerId'])).toEqual(['rnr_other'])
+    })
+
     it('counts the latest revision of each attempt and every supervisor row (F-887-01)', async () => {
       const time = plus(-1000).toISOString()
       const row = (seq: number, data: Doc) =>

@@ -100,12 +100,14 @@ async function open(
   run: RunDetail = current,
   log: (url: URL) => Response = missing,
   extraRuns: RunDetail[] = [],
+  historyFails = false,
 ) {
   history.replaceState(null, '', path)
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href)
     const { pathname } = url
     if (pathname === '/v1/me') return Response.json({ mode: 'local', login: 'local' })
+    if (pathname === runsApi && historyFails) return new Response(null, { status: 503 })
     if (pathname.endsWith('/log')) return log(url)
     if (pathname === '/v1/repos') return Response.json({ ...hub, repos: [repo] })
     if (pathname === '/v1/repos/foomakers%2Fpair/overview')
@@ -137,6 +139,17 @@ async function open(
     render(<Fleet />)
   })
 }
+
+// #889 F-889-01: a transient history failure must not widen the selected run.
+it('preserves a historical run filter until history recovers', async () => {
+  const path = '/?page=runs&repo=foomakers%2Fpair&run=rnr_office%3Aplan-716'
+  await open(path, current, missing, [], true)
+  expect(param('run')).toBe(parent.runKey)
+  const savedPath = location.pathname + location.search
+  cleanup()
+  await open(savedPath)
+  expect(param('run')).toBe(parent.runKey)
+})
 
 afterEach(() => {
   cleanup()
