@@ -5,11 +5,13 @@ import { FLEET_EXAMPLES } from '../protocol'
 import { openOutbox } from './outbox'
 import { watchProjection } from './watcher'
 
-// #885 T-3: fallback scans project state without a ledger and keep the last state after deletion.
-it.each([
+const workspaces = [
   { platform: 'darwin', root: '/private/var/tmp/Pair Workspace' },
   { platform: 'linux', root: '/home/runner/projects/pair-worktree' },
-])(
+]
+
+// #885 T-3: fallback scans project state without a ledger and keep the last state after deletion.
+it.each(workspaces)(
   'discovers a run by polling and preserves its last state after deletion on $platform',
   async ({ root }) => {
     const example = FLEET_EXAMPLES['pair.fleet.v1.run.started']
@@ -64,15 +66,19 @@ it.each([
   },
 )
 
-// #885 AC3 · FLEET-885-01
-it('delivers settled and appended telemetry once after a runner restart', async () => {
+// #885 AC3 · FLEET-885-01, #889 AC1: settled token usage belongs to the same run instance.
+it.each(workspaces)(
+  'delivers settled and appended telemetry once after a runner restart on $platform',
+  verifyRestart,
+)
+
+async function verifyRestart({ root: path }: { root: string }) {
   const { pairrunner, pairboot, pairrepo, pairrun, pairinstance, time, data } =
     FLEET_EXAMPLES['pair.fleet.v1.telemetry.row']
-  const path = '/repo'
-  const telemetry = '/repo/.pair/working/telemetry'
+  const telemetry = `${path}/.pair/working/telemetry`
   const file = `${telemetry}/${pairrun}--${pairinstance}.jsonl`
   const fs = new InMemoryFileSystemService(
-    { '/repo/.pair/fleet/redaction.json': '{"patterns":[]}' },
+    { [`${path}/.pair/fleet/redaction.json`]: '{"patterns":[]}' },
     path,
     path,
   )
@@ -89,7 +95,8 @@ it('delivers settled and appended telemetry once after a runner restart', async 
     fs.writeFile(file, rows.map(row => JSON.stringify({ ...row, run: pairrun })).join('\n') + '\n')
   const parked = { ...data, status: 'needs-decision', reason: 'waiting for manual approval' }
   const closing = { ...data, type: 'reopen', durationMs: 0 }
-  const settled = { ...parked, status: 'ok', durationMs: 100 }
+  const tokens = { ...data.tokens, written: { source: 'estimated', value: 12 } }
+  const settled = { ...parked, status: 'ok', durationMs: 100, tokens }
   await write(parked, closing)
 
   vi.useFakeTimers({ now: Date.parse(time) })
@@ -108,7 +115,13 @@ it('delivers settled and appended telemetry once after a runner restart', async 
     await stop.snapshot(1)
     expect(reopened.batch(0).slice(0, 2)).toEqual(sent)
     expect(reopened.batch(2)).toMatchObject([
-      { pairseq: 3, data: { type: 'step', status: 'ok', durationMs: 100 } },
+      {
+        pairseq: 3,
+        pairrepo,
+        pairrun,
+        pairinstance,
+        data: { type: 'step', status: 'ok', durationMs: 100, tokens },
+      },
       { pairseq: 4, data: { type: 'reopen' } },
     ])
     await stop.snapshot(1)
@@ -117,7 +130,7 @@ it('delivers settled and appended telemetry once after a runner restart', async 
     await stop?.()
     vi.useRealTimers()
   }
-})
+}
 
 // #888 AC4: carry the durable relationship, never infer it from a card or run name.
 it('#888 reports the fan-out parent alongside a negotiated snapshot', async () => {
