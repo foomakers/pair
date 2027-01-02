@@ -3,7 +3,7 @@ import type { Pool } from 'pg'
 import { FLEET_PROTOCOLS, negotiate } from '../protocol'
 import { FLEET_REPO_PATTERN } from '../protocol/schemas'
 import { GRANTS } from './grants/can'
-import { loadPolicy } from './grants/store'
+import { loadPolicy, repoKeys } from './grants/store'
 import { Refusal, type Operator, type Reply } from './http'
 import { presenceState, type Presence } from './presence'
 import { progressOf, type RunProjection } from './projection'
@@ -97,16 +97,7 @@ const hubObservation = (now: Date) => ({
 
 export async function listRepos(db: Pool, now: Date, user: Operator): Promise<Reply> {
   const { allowedRepos, can } = await loadPolicy(db, user)
-  const { rows } = await db.query<{ repo: string }>(
-    `SELECT jsonb_array_elements_text(doc->'repos') AS repo FROM presence
-     UNION SELECT repo FROM runs
-     UNION SELECT repo FROM events WHERE repo <> ''
-     ORDER BY repo`,
-  )
-  const repos = allowedRepos(
-    user,
-    rows.map(row => row.repo),
-  )
+  const repos = allowedRepos(user, await repoKeys(db, 'observed'))
   const permissions = Object.fromEntries(
     repos.map(repo => [repo, GRANTS.filter(grant => can(user, repo, grant))]),
   )

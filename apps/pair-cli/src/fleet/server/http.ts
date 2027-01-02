@@ -17,7 +17,7 @@ type RouteAccess =
   | { readonly access?: 'public' | 'runner' | 'session' | 'identity'; readonly grant?: never }
 
 export type Route = RouteAccess & {
-  readonly method: 'GET' | 'POST' | 'DELETE'
+  readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   readonly path: RegExp
   readonly handle: (
     request: FleetRequest,

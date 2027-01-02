@@ -7,6 +7,7 @@ import { requireGrant, requireUser } from './auth/guard'
 import { authRoutes, expiredSession } from './auth/routes'
 import type { ServerAccess } from './config'
 import { createCode, enroll, revokeSelf } from './enrollment'
+import { grantRoutes, identity } from './grants/routes'
 import { queryOf, readBody, Refusal, type FleetRequest, type Reply, type Route } from './http'
 import { ingest } from './ingest'
 import { pollLogRequest, readStepLog } from './logs'
@@ -103,12 +104,13 @@ export function routes(options: Required<FleetServerOptions>): readonly Route[] 
   return [
     ...(access.mode === 'hosted' ? authRoutes(db, access, now) : []),
     ...uiRoutes,
+    ...grantRoutes(db),
     { method: 'GET', access: 'public', path: /^\/health$/, handle: () => health(db) },
     {
       method: 'GET',
       access: 'identity',
       path: /^\/v1\/me$/,
-      handle: async request => ({ status: 200, body: request.user! }),
+      handle: request => identity(db, request.user!),
     },
     {
       method: 'POST',

@@ -265,6 +265,7 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
       '/_next/static/css/app.css',
       '/v1/me',
       '/v1/repos',
+      '/v1/admin/grants',
       ...dataPaths,
     ])('AC1 prevents anonymous reads of %s', async path => {
       expect((await call(path)).status).toBe(401)
@@ -296,7 +297,7 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
       github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
       const me = await call('/v1/me', { ...(await session()), 'x-forwarded-proto': 'https' })
       expect(me.status).toBe(200)
-      expect(await me.json()).toEqual({ mode: 'hosted', githubId: 42, login: 'octo' })
+      expect(await me.json()).toEqual({ mode: 'hosted', githubId: 42, login: 'octo', admin: true })
       expect(new Request(...github.mock.calls[0]!).headers.get('authorization')).toBe(
         'Bearer test-token',
       )
@@ -389,6 +390,137 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
       })
     })
 
+    describe('#893 T-4 grant administration', () => {
+      const path = '/v1/admin/grants'
+      const repo = 'foomakers/pair'
+      const control = { githubId: 43, repo, grant: 'control' }
+      const role = { githubId: 43, grant: 'admin' }
+      let admin: { cookie: string }
+      let member: { cookie: string }
+
+      beforeEach(async () => {
+        admin = await session()
+        const id = await createSession(
+          db,
+          { githubId: 43, login: 'ada', token: 'ada-token' },
+          access,
+        )
+        member = { cookie: '__Host-fleet-session=' + id }
+        github.mockImplementation(async (...args) => {
+          const ada = new Request(...args).headers.get('authorization') === 'Bearer ada-token'
+          return Response.json(ada ? { id: 43, login: 'ada' } : { id: 42, login: 'octo' })
+        })
+      })
+
+      function change(
+        method: 'PUT' | 'DELETE',
+        body: object,
+        user = admin,
+        origin: string = access.origin,
+      ) {
+        return browser(base + path, {
+          method,
+          headers: { ...user, origin, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      }
+
+      async function settings(key: string) {
+        const res = await call(path + '?repo=' + encodeURIComponent(key), admin)
+        expect(res.status).toBe(200)
+        return res.json()
+      }
+
+      it('AC6 discovers observed repos before the first view grant', async () => {
+        expect(await (await call(path, admin)).json()).toMatchObject({
+          repos: expect.arrayContaining([repo, 'foomakers/other']),
+        })
+        expect(await (await call('/v1/repos', admin)).json()).toMatchObject({ repos: [] })
+      })
+
+      it('denies ordinary users both grant data and changes', async () => {
+        expect.soft(await (await call('/v1/me', member)).json()).toMatchObject({ admin: false })
+        expect.soft((await call(path, member)).status).toBe(403)
+        expect.soft((await change('PUT', role, member)).status).toBe(403)
+        expect((await change('DELETE', control, member)).status).toBe(403)
+      })
+
+      it.each(['PUT', 'DELETE'] as const)('rejects cross-origin %s', async method => {
+        expect((await change(method, control, admin, 'https://other.example')).status).toBe(403)
+      })
+
+      it.each([
+        { githubId: 43, grant: 'view' },
+        { ...control, grant: 'owner' },
+        { ...role, repo },
+        { ...control, githubId: '43' },
+      ])('rejects malformed changes %j', async body => {
+        expect((await change('PUT', body)).status).toBe(400)
+      })
+
+      it('requires an existing account', async () => {
+        expect((await change('PUT', { ...control, githubId: 999 })).status).toBe(404)
+        expect(await settings(repo)).toMatchObject({ users: expect.any(Array) })
+      })
+
+      it('AC5/6 audits each change once, newest first, scoped to the selected repo', async () => {
+        const other = 'foomakers/archive'
+        const target = { githubId: 43, login: 'ada', admin: false }
+        const audit = {
+          actor: 'octo',
+          target: 'ada',
+          at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        }
+        expect((await change('PUT', { ...control, repo: other, grant: 'approve' })).ok).toBe(true)
+        expect((await change('PUT', control)).ok).toBe(true)
+        expect((await change('PUT', control)).ok).toBe(true)
+        expect(await settings(repo)).toMatchObject({
+          users: expect.arrayContaining([{ ...target, grants: ['control'] }]),
+          audit: [{ ...audit, grant: 'control', op: 'grant' }],
+        })
+        expect((await change('DELETE', control)).ok).toBe(true)
+        expect((await change('DELETE', control)).ok).toBe(true)
+        expect(await settings(repo)).toMatchObject({
+          users: expect.arrayContaining([{ ...target, grants: [] }]),
+          audit: [
+            { ...audit, grant: 'control', op: 'revoke' },
+            { ...audit, grant: 'control', op: 'grant' },
+          ],
+        })
+        expect(await settings(other)).toMatchObject({
+          users: expect.arrayContaining([{ ...target, grants: ['approve'] }]),
+          audit: [{ ...audit, grant: 'approve', op: 'grant' }],
+        })
+        expect((await change('DELETE', { ...control, repo: other, grant: 'approve' })).ok).toBe(
+          true,
+        )
+        expect(await (await call(path, admin)).json()).toMatchObject({
+          repos: expect.arrayContaining([other]),
+        })
+      })
+
+      it('keeps one admin when both attempt self-removal and records only successful changes', async () => {
+        try {
+          expect((await change('PUT', role)).ok).toBe(true)
+          expect((await call(path, member)).status).toBe(200)
+          const responses = await Promise.all([
+            change('DELETE', { ...role, githubId: 42 }),
+            change('DELETE', role, member),
+          ])
+          expect(responses.filter(r => r.ok)).toHaveLength(1)
+          expect(responses.map(r => r.status)).toContain(409)
+          const removed = responses[0].ok ? admin : member
+          expect((await call(path, removed)).status).toBe(403)
+          const audit = await db.query(
+            `SELECT op FROM grant_audit WHERE "grant"='admin' ORDER BY at`,
+          )
+          expect(audit.rows).toEqual([{ op: 'grant' }, { op: 'revoke' }])
+        } finally {
+          await db.query('UPDATE users SET is_admin = (github_id = 42)')
+        }
+      })
+    })
+
     it('AC2 does not grant enrollment rights on sign-in', async () => {
       github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
       const headers = { ...(await session()), origin: access.origin }
@@ -401,6 +533,7 @@ describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
       try {
         const me = await browser(url + '/v1/me')
         expect.soft(await me.json()).toEqual({ mode: 'local', login: 'local' })
+        expect.soft((await browser(url + '/v1/admin/grants')).status).toBe(403)
         expect
           .soft(await (await browser(url + logPath)).json())
           .toMatchObject({ text: 'private transcript' })
