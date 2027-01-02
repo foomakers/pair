@@ -15,7 +15,7 @@ const FORWARDING_HEADER = /^(?:forwarded|via|x-real-ip|x-forwarded-.+)$/
 export const isLoopbackHost = (host: string): boolean => LOOPBACK_HOST.test(host)
 
 /**
- * Reads have no login, so they stay on this machine. A reverse proxy also connects from loopback:
+ * Local operators have no login. A reverse proxy also connects from loopback:
  * its forwarding headers give it away. The Host check stops DNS rebinding from a browser.
  */
 export function requireLocal(request: IncomingMessage): void {
@@ -69,7 +69,8 @@ const hubObservation = (now: Date) => ({
   observedAt: now.toISOString(),
 })
 
-export async function listRepos(db: Pool, now: Date): Promise<Reply> {
+export async function listRepos(db: Pool, now: Date, mode: 'local' | 'hosted'): Promise<Reply> {
+  if (mode === 'hosted') return { status: 200, body: { ...hubObservation(now), repos: [] } }
   const { rows } = await db.query<{ repo: string }>(
     `SELECT jsonb_array_elements_text(doc->'repos') AS repo FROM presence
      UNION SELECT repo FROM runs

@@ -5,9 +5,10 @@ import { fileSystemService, logger } from '@pair/content-ops'
 import type { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestDatabase, FLEET_TEST_DB } from '../../../test-utils/fleet-db'
+import { hashCredential } from '../auth'
 import { migrate, openDatabase } from '../db'
 import { createFleetServer } from '../server'
-import { readSession } from './sessions'
+import { createSession, readSession } from './sessions'
 
 const access = {
   mode: 'hosted',
@@ -19,6 +20,18 @@ const access = {
 } as const
 const browser = fetch
 const github = vi.fn<typeof fetch>()
+const dataPaths = [
+  '/v1/runners',
+  '/v1/repos/foomakers%2Fpair/overview?period=day',
+  '/v1/repos/foomakers%2Fpair/runs',
+  '/v1/repos/foomakers%2Fpair/runs/r1:run',
+  '/v1/runs/r1:run/steps/check/log?repo=foomakers%2Fpair',
+]
+
+async function listen(server: Server) {
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
 
 function cookie(header: string) {
   expect(header).toMatch(/^__Host-/)
@@ -30,7 +43,7 @@ function cookie(header: string) {
 }
 
 // #892 T-3. Exercise the public HTTP routes and Postgres. Only GitHub is simulated.
-describe.runIf(FLEET_TEST_DB)('hosted Fleet OAuth', () => {
+describe.runIf(FLEET_TEST_DB)('Fleet operator access', () => {
   let db: Pool
   let drop: () => Promise<void>
   let server: Server
@@ -42,8 +55,7 @@ describe.runIf(FLEET_TEST_DB)('hosted Fleet OAuth', () => {
     db = openDatabase(created.url)
     await migrate(db, fileSystemService)
     server = createFleetServer({ db, access })
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    base = await listen(server)
   })
   afterAll(async () => {
     await new Promise(resolve => server.close(resolve))
@@ -160,6 +172,7 @@ describe.runIf(FLEET_TEST_DB)('hosted Fleet OAuth', () => {
     expect(signedOut.headers.get('set-cookie')).toContain(session.split('=')[0] + '=;')
     expect(signedOut.headers.get('set-cookie')).toContain('Max-Age=0')
     expect(await read()).toBeUndefined()
+    expect((await browser(base + '/v1/me', { headers: { cookie: session } })).status).toBe(401)
   })
 
   it('keeps GitHub failure details and credentials out of logs and responses', async () => {
@@ -171,5 +184,173 @@ describe.runIf(FLEET_TEST_DB)('hosted Fleet OAuth', () => {
     expect(JSON.stringify(log.mock.calls) + (await response.text())).not.toMatch(
       /test-secret|test-code|test-token/,
     )
+  })
+
+  // #892 T-4. Use a nonempty hub so an unfiltered catalog cannot pass.
+  describe('operator guard', () => {
+    beforeAll(async () => {
+      await db.query("INSERT INTO runners (runner_id, credential_hash) VALUES ('r1', $1)", [
+        hashCredential('runner-token'),
+      ])
+      await db.query(`INSERT INTO presence VALUES ('r1', '{"repos":["foomakers/pair"]}')`)
+    })
+
+    async function session(now?: Date) {
+      const id = await createSession(
+        db,
+        { githubId: 42, login: 'octo', token: 'test-token' },
+        access,
+        now,
+      )
+      return { cookie: '__Host-fleet-session=' + id }
+    }
+
+    const call = (path: string, headers: Record<string, string> = {}, method = 'GET') =>
+      browser(base + path, { method, headers, redirect: 'manual' })
+
+    it('AC1 redirects the anonymous shell to sign-in', async () => {
+      const response = await call('/')
+      expect(response.status).toBe(302)
+      expect(response.headers.get('location')).toBe('/auth/login')
+    })
+
+    it.each([
+      '/fleet-sw.js',
+      '/_next/static/chunks/app.js',
+      '/_next/static/css/app.css',
+      '/v1/me',
+      '/v1/repos',
+      ...dataPaths,
+    ])('AC1 prevents anonymous reads of %s', async path => {
+      expect((await call(path)).status).toBe(401)
+    })
+
+    it.each(['/v1/enroll-codes', '/auth/logout'])(
+      'AC1 requires a session for POST %s',
+      async path => {
+        expect((await call(path, { origin: access.origin }, 'POST')).status).toBe(401)
+      },
+    )
+
+    it.each(['/auth/expired', '/auth/signed-out'])(
+      'GET %s cannot change session cookies',
+      async path => {
+        expect((await call(path, await session())).headers.getSetCookie()).toEqual([])
+      },
+    )
+
+    it('AC2 shows identity without credentials through the TLS proxy', async () => {
+      github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
+      const me = await call('/v1/me', { ...(await session()), 'x-forwarded-proto': 'https' })
+      expect(me.status).toBe(200)
+      expect(await me.json()).toEqual({ mode: 'hosted', githubId: 42, login: 'octo' })
+      expect(new Request(...github.mock.calls[0]!).headers.get('authorization')).toBe(
+        'Bearer test-token',
+      )
+    })
+
+    it('AC2 returns an empty catalog without grants', async () => {
+      github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
+      const repos = await call('/v1/repos', await session())
+      expect(repos.status).toBe(200)
+      expect(await repos.json()).toMatchObject({
+        protocol: 1,
+        source: 'pair-hub',
+        observedAt: expect.any(String),
+        repos: [],
+      })
+    })
+
+    it('AC2 serves the authenticated shell without checking GitHub per chunk', async () => {
+      github.mockImplementation(async () => Response.json({ id: 42, login: 'octo' }))
+      const headers = await session()
+      const html = await (await call('/', headers)).text()
+      const chunk = html.match(/src="(\/_next\/static\/[^"]+\.js)"/)?.[1]
+      expect(chunk).toBeDefined()
+      github.mockClear()
+      expect((await call(chunk!, headers)).status).toBe(200)
+      expect(github).not.toHaveBeenCalled()
+    })
+
+    it.each(dataPaths)('AC2 blocks direct reads without grants on %s', async path => {
+      github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
+      expect((await call(path, await session())).status).toBe(403)
+      expect(github).toHaveBeenCalledOnce()
+    })
+
+    it('AC2 does not grant enrollment rights on sign-in', async () => {
+      github.mockResolvedValueOnce(Response.json({ id: 42, login: 'octo' }))
+      const headers = { ...(await session()), origin: access.origin }
+      expect((await call('/v1/enroll-codes', headers, 'POST')).status).toBe(403)
+    })
+
+    it('AC3 allows local access, preserving loopback and POST origin checks', async () => {
+      const local = createFleetServer({ db })
+      const url = await listen(local)
+      try {
+        const me = await browser(url + '/v1/me')
+        expect.soft(await me.json()).toEqual({ mode: 'local', login: 'local' })
+        const proxied = await browser(url + '/v1/me', { headers: { 'x-forwarded-proto': 'https' } })
+        expect.soft(proxied.status).toBe(403)
+        const post = (origin: string) =>
+          browser(url + '/v1/enroll-codes', { method: 'POST', headers: { origin } })
+        expect.soft((await post(access.origin)).status).toBe(403)
+        expect((await post(url)).status).toBe(200)
+      } finally {
+        await new Promise(resolve => local.close(resolve))
+      }
+    })
+
+    it('AC4 rejects an expired session before calling GitHub', async () => {
+      expect((await call('/v1/repos', await session(new Date(0)))).status).toBe(401)
+      expect(github).not.toHaveBeenCalled()
+    })
+
+    it('AC4 deletes a revoked session on the next API request', async () => {
+      github.mockResolvedValueOnce(new Response(null, { status: 401 }))
+      const headers = await session()
+      expect((await call('/v1/repos', headers)).status).toBe(401)
+      expect(
+        await readSession(db, headers.cookie.split('=')[1]!, access.sessionKey),
+      ).toBeUndefined()
+    })
+
+    it('fails closed without leaking provider errors and still permits logout', async () => {
+      const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+      github.mockRejectedValue(new Error('test-token'))
+      const headers = await session()
+      const response = await call('/v1/me', headers)
+      expect(response.status).toBe(503)
+      expect(JSON.stringify(log.mock.calls) + (await response.text())).not.toContain('test-token')
+      expect(
+        (await call('/auth/logout', { ...headers, origin: access.origin }, 'POST')).status,
+      ).toBe(303)
+    })
+
+    it.each([undefined, 'https://untrusted.example.org'])(
+      'rejects POST origin %s',
+      async origin => {
+        const headers = { ...(await session()), ...(origin && { origin }) }
+        expect((await call('/auth/logout', headers, 'POST')).status).toBe(403)
+        expect((await call('/v1/enroll-codes', headers, 'POST')).status).toBe(403)
+      },
+    )
+
+    it.each([
+      ['POST', '/v1/events'],
+      ['POST', '/v1/enroll'],
+      ['DELETE', '/v1/runners/self'],
+      ['GET', '/v1/requests'],
+    ] as const)('a session cannot authorize runner %s %s', async (method, path) => {
+      expect((await call(path, await session(), method)).status).toBe(401)
+      expect(github).not.toHaveBeenCalled()
+    })
+
+    it('keeps health public and runner credentials separate', async () => {
+      const runner = { authorization: 'Bearer runner-token' }
+      expect((await call('/health')).status).toBe(200)
+      expect((await call('/v1/requests', runner)).status).toBe(204)
+      expect((await call('/v1/repos', runner)).status).toBe(401)
+    })
   })
 })

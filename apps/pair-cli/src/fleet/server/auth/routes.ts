@@ -85,18 +85,26 @@ export function authRoutes(db: Pool, access: HostedAccess, now: () => Date): rea
   }
 
   async function logout(request: IncomingMessage): Promise<Reply> {
-    if (request.headers.origin !== access.origin)
-      return { status: 403, body: { error: 'forbidden' } }
     const id = sessionId(request)
     if (id) await revokeSession(db, id)
     return redirect('/auth/signed-out', [cookie(SESSION)], 303)
   }
 
   return [
-    { method: 'GET', path: /^\/auth\/login$/, handle: async () => login(access) },
-    { method: 'GET', path: /^\/auth\/callback$/, handle: callback },
-    { method: 'POST', path: /^\/auth\/logout$/, handle: logout },
-    { method: 'GET', path: /^\/auth\/signed-out$/, handle: async () => signIn(200, 'signedOut') },
-    { method: 'GET', path: /^\/auth\/expired$/, handle: async () => signIn(401, 'expired') },
+    { method: 'GET', access: 'public', path: /^\/auth\/login$/, handle: async () => login(access) },
+    { method: 'GET', access: 'public', path: /^\/auth\/callback$/, handle: callback },
+    { method: 'POST', access: 'session', path: /^\/auth\/logout$/, handle: logout },
+    {
+      method: 'GET',
+      access: 'public',
+      path: /^\/auth\/signed-out$/,
+      handle: async () => signIn(200, 'signedOut'),
+    },
+    {
+      method: 'GET',
+      access: 'public',
+      path: /^\/auth\/expired$/,
+      handle: async () => signIn(401, 'expired'),
+    },
   ]
 }

@@ -5,11 +5,17 @@ export type Reply = {
   readonly headers?: OutgoingHttpHeaders
 } & ({ readonly body: object } | { readonly body: Buffer | string; readonly contentType: string })
 
+export type Operator =
+  | { mode: 'local'; login: 'local' }
+  | { mode: 'hosted'; githubId: number; login: string }
+
 export interface Route {
+  /** Unmarked routes require an operator with grants. */
+  readonly access?: 'public' | 'runner' | 'session' | 'identity'
   readonly method: 'GET' | 'POST' | 'DELETE'
   readonly path: RegExp
   readonly handle: (
-    request: IncomingMessage,
+    request: IncomingMessage & { user?: Operator },
     params: readonly string[],
     stop: AbortSignal,
   ) => Promise<Reply>

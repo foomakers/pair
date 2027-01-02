@@ -3,13 +3,14 @@ import { logger } from '@pair/content-ops'
 import type { Pool } from 'pg'
 import { MAX_BATCH_BYTES } from '../protocol'
 import { authenticate } from './auth'
+import { requireUser } from './auth/guard'
 import { authRoutes } from './auth/routes'
 import type { ServerAccess } from './config'
 import { createCode, enroll, revokeSelf } from './enrollment'
 import { queryOf, readBody, Refusal, type Reply, type Route } from './http'
 import { ingest } from './ingest'
 import { pollLogRequest, readStepLog } from './logs'
-import { listRepos, listRunners, listRuns, readOverview, readRun, requireLocal } from './read-api'
+import { listRepos, listRunners, listRuns, readOverview, readRun } from './read-api'
 import { fleetAsset } from './ui'
 
 export interface FleetServerOptions {
@@ -34,10 +35,7 @@ function read(
   return {
     method: 'GET',
     path,
-    handle: async (request, params) => {
-      requireLocal(request)
-      return answerRead(params, queryOf(request))
-    },
+    handle: (request, params) => answerRead(params, queryOf(request)),
   }
 }
 
@@ -54,6 +52,7 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
     {
       method: 'GET',
       path: /^\/v1\/requests$/,
+      access: 'runner',
       handle: async (request, _, stop) => {
         const runnerId = await authenticate(db, request.headers.authorization)
         const wait = queryOf(request).get('wait') ?? '0'
@@ -67,7 +66,6 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
       method: 'GET',
       path: /^\/v1\/runs\/([^/]+)\/steps\/([^/]+)\/log$/,
       handle: async (request, [runKey, step], stop) => {
-        requireLocal(request)
         const repo = queryOf(request).get('repo')
         return readStepLog(db, runKey!, step!, { now, stop, ...(repo !== null && { repo }) })
       },
@@ -75,46 +73,71 @@ function logRoutes({ db, now }: Required<FleetServerOptions>): readonly Route[] 
   ]
 }
 
+const uiRoutes: readonly Route[] = [
+  {
+    method: 'GET',
+    access: 'session',
+    path: /^\/$/,
+    handle: () => fleetAsset('index.html', 'text/html'),
+  },
+  {
+    method: 'GET',
+    access: 'session',
+    path: /^\/fleet-sw\.js$/,
+    handle: () => fleetAsset('fleet-sw.js', 'text/javascript'),
+  },
+  {
+    method: 'GET',
+    access: 'session',
+    path: /^\/(_next\/static\/(?:[\w-]+\/)*[\w.-]+\.(js|css))$/,
+    handle: (_, [file, extension]) =>
+      fleetAsset(file!, extension === 'js' ? 'text/javascript' : 'text/css'),
+  },
+]
+
 function routes(options: Required<FleetServerOptions>): readonly Route[] {
   const { db, now, access } = options
   return [
     ...(access.mode === 'hosted' ? authRoutes(db, access, now) : []),
-    read(/^\/$/, () => fleetAsset('index.html', 'text/html')),
-    read(/^\/fleet-sw\.js$/, () => fleetAsset('fleet-sw.js', 'text/javascript')),
-    read(/^\/(_next\/static\/(?:[\w-]+\/)*[\w.-]+\.(js|css))$/, ([file, extension]) =>
-      fleetAsset(file!, extension === 'js' ? 'text/javascript' : 'text/css'),
-    ),
-    { method: 'GET', path: /^\/health$/, handle: () => health(db) },
+    ...uiRoutes,
+    { method: 'GET', access: 'public', path: /^\/health$/, handle: () => health(db) },
+    {
+      method: 'GET',
+      access: 'identity',
+      path: /^\/v1\/me$/,
+      handle: async request => ({ status: 200, body: request.user! }),
+    },
     {
       method: 'POST',
       path: /^\/v1\/events$/,
+      access: 'runner',
       handle: async request => {
         const runnerId = await authenticate(db, request.headers.authorization)
         const body = await readBody(request, MAX_BATCH_BYTES)
         return { status: 200, body: await ingest(db, { runnerId, body, receivedAt: now() }) }
       },
     },
-    {
-      method: 'POST',
-      path: /^\/v1\/enroll-codes$/,
-      handle: async request => {
-        requireLocal(request)
-        return createCode(db, now())
-      },
-    },
+    { method: 'POST', path: /^\/v1\/enroll-codes$/, handle: () => createCode(db, now()) },
     {
       method: 'POST',
       path: /^\/v1\/enroll$/,
+      access: 'runner',
       handle: ({ headers }) => enroll(db, headers.authorization, now()),
     },
     {
       method: 'DELETE',
       path: /^\/v1\/runners\/self$/,
+      access: 'runner',
       handle: ({ headers }) => revokeSelf(db, headers.authorization, now()),
     },
     ...logRoutes(options),
     read(/^\/v1\/runners$/, () => listRunners(db, now())),
-    read(/^\/v1\/repos$/, () => listRepos(db, now())),
+    {
+      method: 'GET',
+      access: 'identity',
+      path: /^\/v1\/repos$/,
+      handle: request => listRepos(db, now(), request.user!.mode),
+    },
     read(/^\/v1\/repos\/([^/]+)\/overview$/, ([repo], query) =>
       readOverview(db, repo!, query.get('period'), now()),
     ),
@@ -136,6 +159,7 @@ function failure(error: Error & { code?: unknown }): Reply {
 
 async function answer(
   table: readonly Route[],
+  options: Required<FleetServerOptions>,
   request: IncomingMessage,
   stop: AbortSignal,
 ): Promise<Reply> {
@@ -144,6 +168,15 @@ async function answer(
   if (matches.length === 0) return { status: 404, body: { error: 'not-found' } }
   const route = matches.find(({ method }) => method === request.method)
   if (route === undefined) return { status: 405, body: { error: 'method-not-allowed' } }
+  if (route.access !== 'public' && route.access !== 'runner') {
+    const user = await requireUser(request, route, options)
+    if (!user) {
+      return path === '/'
+        ? { status: 302, headers: { location: '/auth/login' }, body: {} }
+        : { status: 401, body: { error: 'unauthorized' } }
+    }
+    Object.assign(request, { user })
+  }
   return route.handle(request, route.path.exec(path)!.slice(1).map(decode), stop)
 }
 
@@ -163,11 +196,12 @@ export function createFleetServer({
   now = () => new Date(),
   access = { mode: 'local' },
 }: FleetServerOptions): Server {
-  const table = routes({ db, now, access })
+  const options = { db, now, access }
+  const table = routes(options)
   return createServer((request, response) => {
     const controller = new AbortController()
     response.once('close', () => controller.abort())
-    answer(table, request, controller.signal).then(
+    answer(table, options, request, controller.signal).then(
       reply => send(response, reply),
       (error: Error) => send(response, failure(error)),
     )
