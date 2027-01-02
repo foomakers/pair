@@ -139,3 +139,30 @@ it('#888 keeps snapshot loop status without executions', () => {
     { step: 'cycle', state: 'running', attempts: [] },
   ])
 })
+
+const failedRound = {
+  ...row,
+  data: {
+    ...row.data,
+    step: 'cycle/review',
+    status: 'failed',
+    findingCounts: { open: 2, new: 2, resolved: 0 },
+  },
+} as const
+
+// #888 AC1, AC2 (F-888-02): a whole round can finish between watcher scans.
+it('#888 includes a child and its findings when only telemetry saw it', () => {
+  const run = project(undefined, FLEET_EXAMPLES['pair.fleet.v1.run.started'])!
+  expect(runDetail(run, [failedRound])).toMatchObject({
+    measuredTokens: 1440,
+    steps: [
+      {
+        step: 'cycle/review',
+        state: 'failed',
+        observedAt: row.time,
+        source: row.source,
+        attempts: [{ round: 1, attempt: 2, state: 'failed', findingCounts: { open: 2 } }],
+      },
+    ],
+  })
+})
