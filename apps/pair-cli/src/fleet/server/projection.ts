@@ -26,6 +26,7 @@ export interface StepProjection extends Observed {
   readonly attempt?: number
   readonly round?: number
   readonly action?: string
+  readonly parkedAt?: string
   readonly fault?: EventOf<'step.fault'>['data']['fault']
   readonly summary?: string
   readonly reason?: string
@@ -90,11 +91,17 @@ function withProgress(run: RunProjection, seq: number, progress?: Progress): Run
 function snapshotRun(run: RunProjection, event: SnapshotEvent): RunProjection {
   const { progress, ...data } = event.data as Snapshot & { progress?: Progress }
   const updated = withProgress(run, event.pairseq, progress)
-  const steps = data.steps.map(({ executions, ...step }) => ({
-    ...step,
-    ...(executions !== undefined && { attempt: executions }),
-    ...observed(event),
-  }))
+  const steps = data.steps.map(({ executions, ...step }) => {
+    const prior = run.steps[step.step]
+    const sameWait =
+      prior?.state === step.state && prior.attempt === executions && prior.round === step.round
+    return {
+      ...step,
+      ...(executions !== undefined && { attempt: executions }),
+      ...(sameWait && prior.parkedAt && { parkedAt: prior.parkedAt }),
+      ...observed(event),
+    }
+  })
   const newer = Object.values(run.steps).filter(step => step.seq > event.pairseq)
   return {
     ...(data.state === run.state ? updated : reopened(updated)),
@@ -135,7 +142,7 @@ function projectStep(previous: StepProjection | undefined, event: StepEvent): St
     case 'pair.fleet.v1.step.ended':
       return { ...same, ...event.data, ...observed(event), endedAt: event.time }
     case 'pair.fleet.v1.step.parked':
-      return { ...same, ...event.data, ...observed(event) }
+      return { ...same, ...event.data, ...observed(event), parkedAt: event.time }
     case 'pair.fleet.v1.step.fault':
       return { ...same, ...event.data, ...observed(event), state: same?.state ?? 'running' }
   }

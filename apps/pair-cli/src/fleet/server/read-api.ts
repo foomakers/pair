@@ -125,11 +125,11 @@ function activity(projections: readonly RunProjection[]) {
     .flatMap(run =>
       Object.values(run.steps)
         .filter(step => PARKED_STEP_STATES.some(state => state === step.state))
-        .map(({ step, state, observedAt, source }) => ({
+        .map(({ step, state, observedAt, parkedAt, source }) => ({
           ...runIdentity(run),
           step,
           state,
-          observedAt,
+          observedAt: parkedAt ?? observedAt,
           source,
         })),
     )
