@@ -91,7 +91,17 @@ pair updates status via GitHub Projects GraphQL API:
 
 - **Assign on start.** `/pair-process-implement` assigns the story before any board write, by default to the runner's own GitHub login. An unassigned card is claimed; a card already held by someone else halts the run and names the owners. A login passed explicitly takes over and a comment names the previous owners.
 - **Native link.** The PR description carries one closing line, `Closes #N` (or `Closes owner/repo#N` for another repository), and `/pair-capability-publish-pr` confirms it by reading the PR's closing references. On an existing PR with a missing link it adds the reference. A PR on a non-default base branch reports `fallback`, not `native-linked`.
-- **Board follows the PR.** The `pair-board-sync` workflow moves the card as PRs open and close ([The board follows the pull request](/docs/concepts/canonical-states#the-board-follows-the-pull-request)).
+
+### Board follows the PR
+
+To keep the board in sync when people open or close PRs by hand, enable the optional **Pair board sync** workflow. `pair-cli` does not install it.
+
+1. Copy [pair-board-sync.yml](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.github/workflows/pair-board-sync.yml) into `.github/workflows/`. Commit it, the scripts in `.claude/skills/pair-capability-workflow/scripts/` and your board configuration to the default branch.
+2. Create a fine-grained personal access token. Choose the organization that owns the project as the resource owner and select only this repository. Grant **Projects** read and write under organization permissions, then **Issues** read and write and **Pull requests** read under repository permissions.
+3. In **Settings → Secrets and variables → Actions**, add the repository secret `PAIR_PROJECT_TOKEN`. Schedule renewal before the token expires. The [default workflow token cannot access Projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/automating-projects-using-actions).
+4. Open or label a story and look for `"confirmed":true` in the run log. From a branch in this repository, open a PR with `Closes #N` for that story. Check that the card moves to your Review column.
+
+GitHub starts no PR run while there are merge conflicts. Fork PRs receive no project secret and select no card. Without a configured board the workflow prints a notice. See [the transition rules and drift repair](/docs/concepts/canonical-states#the-board-follows-the-pull-request).
 
 ### Labels
 

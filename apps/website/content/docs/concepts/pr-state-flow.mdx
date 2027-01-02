@@ -39,7 +39,9 @@ So the review cannot be skipped, and a crashed review can never leave a PR quiet
 
 A second required check, **`pair-explicit-approval`**, enforces the 🔴 tier's extra requirement: a **human, non-author** approval on the current head commit (the AI review does not count, and a bot cannot substitute). It auto-passes at 🟢 and 🟡, so lower-risk PRs are never slowed down by it.
 
-Because it is an *authorization* check, two implementation properties are non-negotiable: the host guide's job template has both:
+**Public GitHub repositories, including existing installations.** Before requiring this check, have an administrator confirm that an active [Actions policy](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.pair/knowledge/guidelines/collaboration/project-management-tool/github-implementation.md#ordering-add-the-job-observe-the-contexts-then-protect) allows `pull_request_target`, `pull_request_review` and `issue_comment` for the approval workflow. [GitHub blocks the target event by default](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/). Without it, opening a PR can leave the check pending and changing a risk label can leave a stale verdict. Verify that the check reports on the head commit at PR open and again after review.
+
+The host guide's job template protects the approval decision in three ways.
 
 - **it runs from the target branch's code**, never the pull request's own, otherwise a PR could rewrite the check that authorizes it and self-grant the 🔴 approval;
 - **its verdict is pinned to the PR head commit** on every re-evaluation, including the one the approval itself triggers: a verdict recorded anywhere else would leave a 🔴 PR blocked *after* the human approved;

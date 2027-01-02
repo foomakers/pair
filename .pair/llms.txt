@@ -279,6 +279,7 @@
 - [Decision for factory cron evaluation](.pair/adoption/decision-log/2026-12-30-factory-cron-evaluation.md)
 - [Decision: The factory timer is one cron entry per repository](.pair/adoption/decision-log/2026-12-30-factory-timer-cron.md)
 - [Decision: ship the `default` factory outside the installed adoption files](.pair/adoption/decision-log/2026-12-30-shipped-default-factory.md)
+- [Decision: Run board sync on pull_request](.pair/adoption/decision-log/2027-01-01-board-sync-pull-request.md)
 
 ## How-To Guides
 
