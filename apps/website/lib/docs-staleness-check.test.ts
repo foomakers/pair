@@ -401,7 +401,8 @@ describe('checkDocsCommands', () => {
     'pair-cli fleet\tstart',
   ])('#891 AC2 validates Fleet actions in %s', line => {
     const valid = ['fleet', 'fleet start', 'fleet server']
-    const check = (command: string) => checkDocsCommands(doc('```bash\n' + command + '\n```'), valid)
+    const check = (command: string) =>
+      checkDocsCommands(doc('```bash\n' + command + '\n```'), valid)
     expect(check(line)).toEqual([])
     expect(check(line.replace(/start|server/, 'launch'))).toEqual([
       expect.stringContaining('pair-cli fleet launch'),

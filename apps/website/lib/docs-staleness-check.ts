@@ -891,8 +891,11 @@ const RUNNER =
  * alternation when one is a prefix of the other.
  */
 const BINARY = `(${PUBLISHED_BIN}|pair)`
+// Shell forms used by the Fleet hub and runner guides.
+const SHELL_PREFIX = String.raw`(?:nohup[ \t]+|tmux new-session -d -s \S+[ \t]+['"]|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S+)[ \t]+)?`
 const INVOCATION_PREFIX =
   String.raw`(?:\$[ \t]*)?` +
+  SHELL_PREFIX +
   RUNNER +
   String.raw`(?:@[\w.-]+/)?` +
   BINARY +
@@ -920,7 +923,7 @@ const CODE_SPAN = /(?<!`)(`+)([^`\n](?:[^\n]*?[^`\n])?)\1(?!`)/g
  * nothing, same trade as the single-space separator above.
  */
 // Keep the Fleet action in the command key so distinct actions on a page are checked separately.
-const COMMAND_TOKEN = String.raw`(-{1,2}[A-Za-z][\w-]*|(?:fleet )?[A-Za-z][\w.-]*)`
+const COMMAND_TOKEN = String.raw`(-{1,2}[A-Za-z][\w-]*|(?:fleet[ \t]+)?[A-Za-z][\w.-]*)`
 const SPAN_INVOCATION = new RegExp('^[ \\t]*' + INVOCATION_PREFIX + COMMAND_TOKEN)
 const LINE_INVOCATION = new RegExp('^\\s*' + INVOCATION_PREFIX + COMMAND_TOKEN)
 
@@ -990,8 +993,10 @@ interface Invocation {
 function invokedCommands(content: string): Invocation[] {
   const found = new Map<string, Invocation>()
   const add = (m: RegExpMatchArray | null): void => {
-    const [, bin, cmd] = m ?? []
-    if (bin !== undefined && cmd !== undefined) found.set(`${bin} ${cmd}`, { bin, cmd })
+    const [, bin, token] = m ?? []
+    if (bin === undefined || token === undefined) return
+    const cmd = token.replace(/[ \t]+/, ' ')
+    found.set(`${bin} ${cmd}`, { bin, cmd })
   }
   for (const [, , span] of content.matchAll(CODE_SPAN)) add(SPAN_INVOCATION.exec(span ?? ''))
   let inFence = false
