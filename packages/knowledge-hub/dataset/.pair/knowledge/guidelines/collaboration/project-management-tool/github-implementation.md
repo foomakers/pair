@@ -159,6 +159,16 @@ npm install -g @github/github-mcp-server
 
 ### Automation Rules
 
+#### Enable board sync
+
+1. Copy [pair-board-sync.yml](https://github.com/foomakers/pair/blob/main/packages/knowledge-hub/dataset/.github/workflows/pair-board-sync.yml) to `.github/workflows/pair-board-sync.yml`. The CLI does not install workflows. Commit the Pair workflow scripts under `.claude/skills/pair-capability-workflow/scripts/` and your board configuration on the default branch. The PR job checks out that branch before running the scripts.
+2. For an organization project, create a fine-grained personal access token. Select the organization as resource owner and limit access to this repository. Grant organization **Projects** read and write, repository **Issues** read and write and **Pull requests** read. Save it as the Actions secret `PAIR_PROJECT_TOKEN` and schedule renewal before it expires. [The default token cannot access Projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/automating-projects-using-actions).
+3. Open or label a story and check for `"confirmed":true` in **Pair board sync**. Open a same-repository PR with one `Closes #N` line and verify the card reaches the Review column. The workflow also checks reopened, ready-for-review and closed PRs.
+
+Only a sender with write, maintain or admin access linking exactly one card can move it. A fork receives no project secret and selects no card. An unconfigured board produces a notice. [Merge conflicts prevent a PR run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request). Run `node .claude/skills/pair-capability-workflow/scripts/board-audit.mjs` to inspect drift and repeat with `--apply` to repair it.
+
+#### Board rules
+
 - Move to "In Progress" when assigned
 - Move to "Review" when PR opened
 - Move to "Done" when PR merged
@@ -1419,7 +1429,7 @@ jobs:
 
 - **Forks.** With `pull_request_target` the workflow runs in the **base** repository's context with a write-capable `GITHUB_TOKEN`, which is only safe because this job **never checks out or executes head-ref code** — the checkout is pinned to `base.sha` and no step runs anything from the PR. Never add a step here that builds, installs, or runs the PR's code; put that in the ordinary `pull_request` gate pipeline, which has a read-only token on forks. Conversely, a plain `pull_request` run from a fork gets a **read-only** token and could not `POST` the status at all — another reason for the target trigger.
 - **Base-branch assets.** `tier-resolve.sh` and `pr-state.sh` are sourced from the base commit, so they must already exist on the base branch: the workflow is added and observed **before** protection is applied (ordering below), and a PR that only _introduces_ those assets cannot satisfy the context on its own.
-- **Projects that refuse `pull_request_target` entirely** (a common blanket policy) get the same guarantee by keeping the plain `pull_request` trigger and writing the projections **inline** in the job body — `resolve_tier` / `explicit_approval_required` are a handful of `case` lines and `human_approval_jq_filter` is one string — with no checkout step at all, so there is nothing from the PR's tree to tamper with. The cost is a second copy of the projection, which must then be kept in sync with the shipped assets (a conformance grep is the usual mitigation).
+- **If policy blocks `pull_request_target`**, pause setup. A PR can rewrite its own workflow even when the job inlines every check. Keep the trusted trigger for approval and follow the administrator instructions below.
 
 ### The solo-maintainer approval token (single-account repositories)
 
@@ -1516,6 +1526,20 @@ JSON
 Applying branch protection **before** the two contexts ever report makes every PR permanently unmergeable — a required context that has never reported stays pending forever, and `enforce_admins: true` removes the bypass. Apply in this order:
 
 1. **Provision** the `pr-state:*` labels and add the `pair-explicit-approval` workflow to the repository (neither needs admin scope). The workflow must be on the **base** branch — that is where `pull_request_target` reads it from. If the flow is meant as an authorization control, apply the two companion settings now as well (workflow permissions → read-only, `CODEOWNERS` on `/.github/workflows/**`) — see § What each context proves.
+
+   **Public repositories, including existing installations.** [GitHub blocks `pull_request_target` by default](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/). Before requiring the check, inspect `gh api --paginate "repos/$REPO/actions/policies"` and the details of each applicable active policy. If access is unavailable or you cannot confirm permission, stop and ask a repository administrator. Only an administrator can configure this [Actions policy](https://docs.github.com/en/rest/actions/policies#create-a-repository-actions-policy) (Administration write). Test it in a test repository first. Set `REPO` to `owner/repo` and match the workflow's actual path. If a policy already covers this path, review it before adding another.
+
+   ```bash
+   gh api "repos/$REPO/actions/policies" -X POST --input - <<'JSON'
+   { "name": "pair-explicit-approval", "enforcement": "active",
+     "conditions": { "workflow_path": { "include": [".github/workflows/pair-explicit-approval.yml"], "exclude": [] } },
+     "rules": [{ "type": "restrict_action_events",
+       "parameters": { "allowed_events": ["pull_request_target", "pull_request_review", "issue_comment"] } }] }
+   JSON
+   ```
+
+   This is an allow list. Keep all three events so PR changes, reviews and approval comments each trigger a fresh verdict. Confirm the policy is active and applies to this workflow before continuing. Board sync uses a separate trigger and needs no exception.
+
 2. **Observe at PR open** on a real PR — both contexts must appear on the **head commit**, which is the only commit protection evaluates:
 
    ```bash
