@@ -262,6 +262,23 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
       })
     })
 
+    it('counts the latest revision of each attempt and every supervisor row (F-887-01)', async () => {
+      const time = plus(-1000).toISOString()
+      const row = (seq: number, data: Doc) => ev('telemetry.row', seq, 'rnr_example', { time, data })
+      const attempt = { ...step, startedAt: time }
+      const provisional = { ...step.tokens, written: { source: 'measured', value: 60 } }
+      const supervisor = { ...ledger, type: 'supervisor' }
+      await seed([
+        ev('runner.hello', 1),
+        row(2, { ...attempt, attempt: 1 }),
+        row(3, { ...attempt, tokens: provisional }),
+        row(4, attempt),
+        row(5, supervisor),
+        row(6, supervisor),
+      ])
+      expect((await overview()).tokens).toMatchObject([{ measured: 5760, unknown: 4 }])
+    })
+
     it('groups step and supervisor usage by UTC hour or day, ignoring duplicate run totals', async () => {
       const first = '2026-12-16T00:00:00.000Z'
       const today = '2026-12-22T00:00:00.000Z'
@@ -271,10 +288,10 @@ describe.skipIf(!FLEET_TEST_DB)('read API', () => {
         ev('telemetry.row', seq, 'rnr_example', { time, data })
       await seed([
         ev('runner.hello', 1),
-        row(2, '2026-12-15T23:59:59.999Z', step),
+        row(2, '2026-12-15T23:59:59.999Z', { ...step, attempt: 1 }),
         row(3, first, step),
         row(4, today, supervisor),
-        row(5, '2026-12-22T14:59:59.000Z', step),
+        row(5, '2026-12-22T14:59:59.000Z', { ...step, attempt: 3 }),
         row(6, '2026-12-22T14:59:59.500Z', supervisor),
         row(7, T0.toISOString(), { ...ledger, type: 'run', status: 'done', steps: 1 }),
       ])
