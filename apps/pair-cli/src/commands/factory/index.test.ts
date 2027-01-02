@@ -337,11 +337,13 @@ describe('factory validate (#920 AC1, AC2)', () => {
   })
 
   it.each(['linux', 'darwin'] as const)(
-    'finds the adopted factory from a nested directory on %s',
+    'finds the adopted schedule from a nested directory on %s (#932 AC1)',
     async platform => {
-      const { output, code } = await validate(valid, 'demo', platform)
+      const schedule = valid + "    cron: '0 1 * * *'\n    timezone: UTC\n"
+      const { output, code } = await validate(schedule, 'demo', platform)
       expect(code).toBe(0)
       expect(output).toContain(`${project}/.pair/adoption/tech/factories/demo.yaml`)
+      expect(output).toContain('Cron: 0 1 * * * (UTC)')
     },
   )
 

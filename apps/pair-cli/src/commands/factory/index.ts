@@ -409,6 +409,7 @@ function printLine(name: string, line: ResolvedFactoryLine & { source: LineSourc
   console.log(`    Source: ${line.source}`)
   console.log(`    Workflow: ${line.workflow}`)
   console.log(`    Start rule: ${line.on}`)
+  if (line.cron !== undefined) console.log(`    Cron: ${line.cron} (${line.timezone ?? 'local'})`)
   if (line.configuration !== undefined) console.log(`    Configuration: ${line.configuration}`)
   console.log(`    Selection: ${selectionText(line.selection)}`)
   console.log(`    Limits: ${JSON.stringify(line.limits) ?? 'none'}`)

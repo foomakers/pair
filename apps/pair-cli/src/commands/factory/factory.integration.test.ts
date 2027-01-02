@@ -38,7 +38,7 @@ vi.mock('../run/main-checkout', async importOriginal => ({
 
 const dataset = join(__dirname, '../../../../../packages/knowledge-hub/dataset')
 
-describe('shipped factory presets (#931)', () => {
+describe('shipped factory presets (#931, #932)', () => {
   installHostHarness()
 
   const card = (id: string, labels: string[] = [], boardState = 'Ready') => ({
@@ -144,7 +144,7 @@ describe('shipped factory presets (#931)', () => {
     })
   })
 
-  it('AC1: lists both lines as shipped without a project definition', async () => {
+  it('AC1: lists the shipped lines without a project definition', async () => {
     expect(await factory('validate', 'default'), output()).toBe(0)
     const blocks = output().split(/^ {2}(?=[\w-]+:$)/m)
     const block = (name: string) => blocks.find(text => text.startsWith(`${name}:\n`))
@@ -164,6 +164,43 @@ describe('shipped factory presets (#931)', () => {
       'Source: shipped',
     ])
       expect(block('batch')).toContain(text)
+    const night = block('night')
+    expect(night).toContain('Source: shipped')
+    expect(night).toContain('Workflow: delivery-auto\n')
+    expect(night).toContain('Start rule: schedule')
+    expect(night).toContain('Cron: 0 1 * * * (local)')
+    expect(JSON.parse(/Limits: (.*)/.exec(night!)![1]!)).toEqual({
+      'duration-minutes': 300,
+      'token-budget': 50_000_000,
+      parallel: 1,
+      'frequency-minutes': 1440,
+    })
+  })
+
+  it('#932 AC1: validates a project budget in place of the shipped night budget', async () => {
+    const file = '.pair/adoption/tech/factories/default.yaml'
+    write(file, fs.readFileSync(join('/kb/dataset', file)).replace('50000000', '1000000'))
+    expect(await factory('validate', 'default'), output()).toBe(0)
+    const night = output().split(/^ {2}night:\n/m)[1]
+    expect(night).toContain('Source: project')
+    expect(night).toContain('"token-budget":1000000')
+  })
+
+  it('#932 AC3, AC5: explains night opt-in and exclusions without starting work', async () => {
+    tracker([
+      card('1', ['night']),
+      card('2'),
+      card('3', ['night', 'risk:red']),
+      card('4', ['night'], 'Draft'),
+    ])
+    const dryRun = parseFactoryCommand({ dryRun: true }, ['run', 'night'])
+    expect(await handleFactoryCommand(dryRun, fs), output()).toBe(0)
+    expect(output()).toContain('Selected (1):\n  1 Card 1 - matched selection')
+    expect(output()).toContain('2 Card 2 - criterion failed: {"has":["night"]}')
+    expect(output()).toContain('3 Card 3 - matched exclusion: {"risk":["red"]}')
+    expect(output()).toContain('4 Card 4 - criterion failed: {"status":["Ready"]}')
+    expect(fs.existsSync(runDir('delivery-auto-1'))).toBe(false)
+    expect(engine.spawnIteration).not.toHaveBeenCalled()
   })
 
   it('AC6: the documented dark override replaces the shipped lines', async () => {
@@ -227,7 +264,8 @@ describe('shipped presets after an install (#931 AC1, AC5)', () => {
 
     const factory = cli('factory', 'validate', 'default')
     expect(factory.status, factory.output).toBe(0)
-    expect(factory.output.match(/Source: \w+/g)).toEqual(['Source: shipped', 'Source: shipped'])
+    expect(factory.output.match(/Source: \w+/g)).toEqual(Array(3).fill('Source: shipped'))
+    expect(factory.output).toContain('  night:')
     const workflow = cli('workflow', 'validate', 'delivery-auto')
     expect(workflow.status, workflow.output).toBe(0)
   }, 60_000)
