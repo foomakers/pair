@@ -21,20 +21,40 @@ Preview reads the tracker and shows the effective selection expression, selected
 
 ## Shipped presets
 
-The shipped `default` factory has two lines. Run them without writing a definition:
+The shipped `default` factory has three lines. Inspect them before starting work.
 
 ```bash
 pair-cli factory validate default
 pair-cli factory run pr --dry-run
-pair-cli factory run batch
+pair-cli factory run batch --dry-run
+pair-cli factory run night --factory default --dry-run
 ```
 
-| Line | Workflow | Start | Cards | Limits | Merge |
+| Line | Workflow | Start | New cards | Limits | Merge |
 | --- | --- | --- | --- | --- | --- |
 | `pr` | [`delivery`](/docs/process-lifecycle/shipped-workflows) | `manual` | Status `Ready` | None. One card at a time by default. | Parks each card for human approval before the merge. |
 | `batch` | [`delivery-auto`](/docs/process-lifecycle/shipped-workflows) | `manual` | Status `Ready` and label `batch` | `parallel: 3` | Merges after an approved review, green checks and any [required repository approval](/docs/reference/workflow-kinds#merge). |
+| `night` | [`delivery-auto`](/docs/process-lifecycle/shipped-workflows) | Daily at 01:00 local time | Status `Ready` and label `night`, excluding `risk:red` | One at a time, five hours, 50 million tokens | Same requirements as `batch`. |
 
-Each start takes every matching card. Use `--dry-run` to see them first.
+Preview and `--dry-run` list eligible unfinished runs first, then new cards. Both read the tracker and local run history without starting work.
+
+### Night
+
+Start with a dry run. It lists selected and excluded cards with reasons and starts no work.
+
+```bash
+pair-cli factory run night --factory default --dry-run
+```
+
+To opt in a new card, add the `night` label to a Ready card. New work excludes cards labelled `risk:red`.
+
+**Check resumes before installing the timer.** `batch` and `night` share the `delivery-auto` workflow. Either line can resume an unfinished run from the other, even if the card lacks the line's label, has moved to In Progress or Review, or now carries `risk:red`. The dry run marks these cards with `resume unfinished delivery-auto run`. They can proceed through merge. Closed and Done cards never resume. With no eligible resumes or new cards, no work starts.
+
+For automatic starts, [install the timer](/docs/guides/factory-timer) with `pair-cli factory install --factory default`. A bare `tick` checks adopted factories only. The shipped cron expression `0 1 * * *` uses local time. A missed start can recover for up to 60 minutes, and the five-hour window still runs from the scheduled time. A later tick cannot restart the same occurrence. The 1,200-minute minimum interval (20 hours) leaves room for late launches and daylight saving changes so the next night can still start at 01:00.
+
+Check `pair-cli factory status --factory default` for the next start, cards run and spend. The stop reason is `window-end` after five hours or `budget-reached` when usage reaches 50 million tokens, including cache. The budget is an estimate. Use recorded spend to tune it.
+
+To widen the limits, [copy the shipped file](#replace-the-shipped-file) and increase `duration-minutes: 300`, `token-budget: 50000000` or `parallel: 1` under `lines.night.limits`. Edit `cron`, `frequency-minutes` or `has: [night]` to change timing or the opt-in label. Validate and preview the file before reinstalling the timer with `--factory default` to select the project copy.
 
 ### Replace the shipped file
 
@@ -66,11 +86,11 @@ lines:
 
 ### When not to merge unattended
 
-Use `pr` instead of `batch` or `dark` when:
+Use `pr` instead of `batch`, `night` or `dark` when:
 
 - The PR gate or the required CI checks do not cover the behavior the cards change.
 - The base branch has no branch protection. Pair still enforces its [repository approval policy](/docs/reference/workflow-kinds#merge).
-- The change needs a person's judgment, for example `risk:red` cards, security, data migrations or releases. To keep them out of an unattended line, add `exclusions: { risk: [red] }`.
+- The change needs a person's judgment, for example `risk:red` cards, security, data migrations or releases. Use `exclusions: { risk: [red] }` to filter new cards. Review [unfinished runs](#night) separately.
 
 ## Example
 

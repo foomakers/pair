@@ -9,7 +9,7 @@ One cron entry per repository calls [`pair-cli factory tick`](/docs/reference/cl
 
 ## Prerequisites
 
-- An adopted factory that passes `pair-cli factory validate <name>`, with at least one line that has a `cron` expression
+- A factory that passes `pair-cli factory validate <name>`, with at least one line that has a `cron` expression. For the shipped [night line](/docs/reference/factory-yaml#night), run `pair-cli factory run night --factory default --dry-run` first. Check for unfinished `delivery-auto` runs from `batch`, which can resume even without the `night` label or with `risk:red`. Pass `--factory default` when installing the timer.
 - `pair-cli` in a location that stays in place, such as a global install or the main checkout's dependencies
 - `cron` running, with `crontab` available to your user. A minimal Linux server may need the `cron` or `cronie` package
 - The tracker and code host CLIs and the engines of your scheduled lines, installed and signed in for the same user

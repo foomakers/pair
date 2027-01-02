@@ -27,6 +27,7 @@ export interface RunHandlerDependencies {
 
 export interface RunLimitController {
   readonly signal: AbortSignal
+  stopReason(): LimitReason | undefined
   check(): LimitReason | undefined
   remaining(): number
   finish(): RunUsage
@@ -76,6 +77,7 @@ export function runLimits(
     check,
     remaining,
     signal: interrupt.signal,
+    stopReason: () => reason,
     meter: tokens.meter,
     finish() {
       clearTimeout(timer)
