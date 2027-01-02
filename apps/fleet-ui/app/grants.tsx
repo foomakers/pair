@@ -94,7 +94,6 @@ export function useGrantDetails(repo: string, revision: number, snapshot: object
     details: Details | null
   }>()
   useEffect(() => {
-    setResult(undefined)
     if (!repo) return
     let current = true
     read<Details>(`?repo=${encodeURIComponent(repo)}`)
