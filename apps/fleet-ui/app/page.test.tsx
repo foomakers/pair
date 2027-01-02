@@ -526,6 +526,23 @@ function serveSettings(
 }
 
 describe('Fleet repository permissions (#893)', () => {
+  it.each([true, false])(
+    'updates admin effective grants after another session changes Control (%s)',
+    async enabled => {
+      let grants = enabled ? [] : ['control']
+      serveSettings({ [pair]: ['view'] }, () =>
+        Response.json({ users: [{ ...admin, grants }], audit: [] }),
+      )
+      await openFleet(`page=settings&repo=${encodeURIComponent(pair)}`)
+      expect(effective().textContent?.toLowerCase().includes('control')).toBe(!enabled)
+      grants = enabled ? ['control'] : []
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000)
+      })
+      expect(effective().textContent?.toLowerCase().includes('control')).toBe(enabled)
+    },
+  )
+
   it('AC4 shows all local permissions except approve', async () => {
     serve()
     await openFleet(settingsPath)
