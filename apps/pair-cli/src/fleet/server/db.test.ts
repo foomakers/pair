@@ -9,6 +9,10 @@ const ORDER = ['002-a.sql', '010-b.sql', '100-c.sql']
 // #892 T-2: existing hubs upgrade to hosted sessions without replaying earlier SQL.
 const applied = ['001-init.sql', '002-enrollment.sql', '003-logs.sql']
 const sessions = '004-sessions.sql'
+// #893 T-1: grants depend on the users table created by hosted sessions.
+const hosted = [...applied, sessions]
+const grants = '005-grants.sql'
+const fresh = [...hosted, grants]
 
 // #882 ADR-046 Storage: numbered migrations apply in name order; readdir order is platform-specific
 describe('migrate', () => {
@@ -17,6 +21,10 @@ describe('migrate', () => {
     { platform: 'darwin', names: [...MIGRATIONS].sort(), previous: [], expected: ORDER },
     { platform: 'linux', names: [sessions, ...applied], previous: applied, expected: [sessions] },
     { platform: 'darwin', names: [...applied, sessions], previous: applied, expected: [sessions] },
+    { platform: 'linux', names: [grants, ...hosted], previous: [], expected: fresh },
+    { platform: 'darwin', names: fresh, previous: [], expected: fresh },
+    { platform: 'linux', names: [grants, ...hosted], previous: hosted, expected: [grants] },
+    { platform: 'darwin', names: fresh, previous: hosted, expected: [grants] },
   ])('applies only $expected on $platform', async ({ names, previous, expected }) => {
     const read: string[] = []
     const ran: string[] = []
