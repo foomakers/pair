@@ -393,6 +393,21 @@ describe('checkDocsCommands', () => {
     }
   })
 
+  it.each([
+    'nohup pair-cli fleet start --repo ~/project > start.log 2>&1 &',
+    "tmux new-session -d -s fleet 'pair-cli fleet start --repo ~/project'",
+    'PGPASSWORD="$FLEET_DB_PASSWORD" pair-cli fleet server --db postgres://localhost/fleet',
+    'pair-cli fleet  start',
+    'pair-cli fleet\tstart',
+  ])('#891 AC2 validates Fleet actions in %s', line => {
+    const valid = ['fleet', 'fleet start', 'fleet server']
+    const check = (command: string) => checkDocsCommands(doc('```bash\n' + command + '\n```'), valid)
+    expect(check(line)).toEqual([])
+    expect(check(line.replace(/start|server/, 'launch'))).toEqual([
+      expect.stringContaining('pair-cli fleet launch'),
+    ])
+  })
+
   it('flags a command a doc tells the reader to run that does not exist', () => {
     const errs = checkDocsCommands(doc('Run `pair-cli init` first.'), commands)
     expect(errs).toHaveLength(1)
