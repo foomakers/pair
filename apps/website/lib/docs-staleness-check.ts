@@ -891,8 +891,11 @@ const RUNNER =
  * alternation when one is a prefix of the other.
  */
 const BINARY = `(${PUBLISHED_BIN}|pair)`
+// Shell forms used by the Fleet hub and runner guides.
+const SHELL_PREFIX = String.raw`(?:nohup[ \t]+|tmux new-session -d -s \S+[ \t]+['"]|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S+)[ \t]+)?`
 const INVOCATION_PREFIX =
   String.raw`(?:\$[ \t]*)?` +
+  SHELL_PREFIX +
   RUNNER +
   String.raw`(?:@[\w.-]+/)?` +
   BINARY +
@@ -919,7 +922,8 @@ const CODE_SPAN = /(?<!`)(`+)([^`\n](?:[^\n]*?[^`\n])?)\1(?!`)/g
  * `pair -> story` and a bare `pair -- install` (an argument separator, not a flag) match
  * nothing, same trade as the single-space separator above.
  */
-const COMMAND_TOKEN = String.raw`(-{1,2}[A-Za-z][\w-]*|[A-Za-z][\w.-]*)`
+// Keep the Fleet action in the command key so distinct actions on a page are checked separately.
+const COMMAND_TOKEN = String.raw`(-{1,2}[A-Za-z][\w-]*|(?:fleet[ \t]+)?[A-Za-z][\w.-]*)`
 const SPAN_INVOCATION = new RegExp('^[ \\t]*' + INVOCATION_PREFIX + COMMAND_TOKEN)
 const LINE_INVOCATION = new RegExp('^\\s*' + INVOCATION_PREFIX + COMMAND_TOKEN)
 
@@ -942,7 +946,7 @@ const VERSION_STRING = /^v[\dX]/i
  */
 export function checkDocsCommands(
   docs: { rel: string; content: string }[],
-  commandDirs: string[],
+  commands: string[],
 ): string[] {
   const errors: string[] = []
   for (const { rel, content } of docs) {
@@ -963,7 +967,7 @@ export function checkDocsCommands(
       if (bin !== PUBLISHED_BIN) {
         const remedy = isFlag
           ? ''
-          : commandDirs.includes(cmd)
+          : commands.includes(cmd)
             ? ` — write "${PUBLISHED_BIN} ${cmd}"`
             : `, and "${cmd}" is not one of its commands`
         errors.push(
@@ -972,7 +976,7 @@ export function checkDocsCommands(
         )
         continue
       }
-      if (isFlag || commandDirs.includes(cmd)) continue
+      if (isFlag || commands.includes(cmd)) continue
       errors.push(`${rel} tells the reader to run "${bin} ${cmd}", which is not a command`)
     }
   }
@@ -989,8 +993,10 @@ interface Invocation {
 function invokedCommands(content: string): Invocation[] {
   const found = new Map<string, Invocation>()
   const add = (m: RegExpMatchArray | null): void => {
-    const [, bin, cmd] = m ?? []
-    if (bin !== undefined && cmd !== undefined) found.set(`${bin} ${cmd}`, { bin, cmd })
+    const [, bin, token] = m ?? []
+    if (bin === undefined || token === undefined) return
+    const cmd = token.replace(/[ \t]+/, ' ')
+    found.set(`${bin} ${cmd}`, { bin, cmd })
   }
   for (const [, , span] of content.matchAll(CODE_SPAN)) add(SPAN_INVOCATION.exec(span ?? ''))
   let inFence = false
@@ -1022,6 +1028,13 @@ export interface RunResult {
   commandCount: number
 }
 
+/** Read the parser's action cases, excluding the separate handler switch. */
+function fleetCommands(commandsDir: string): string[] {
+  const source = fileSystemService.readFileSync(join(commandsDir, 'fleet/index.ts'))
+  const cases = /switch\s*\(action\)\s*\{([\s\S]*?)^\s*}/m.exec(source)?.[1] ?? ''
+  return Array.from(cases.matchAll(/^\s*case\s+['"]([\w.-]+)['"]\s*:/gm), m => `fleet ${m[1]}`)
+}
+
 /** Checks 3 & 4: command anchors in commands.mdx, and tutorial `pair-cli <cmd>` references. */
 export function checkCliCommands(
   commandsDir: string,
@@ -1034,7 +1047,8 @@ export function checkCliCommands(
     .filter(d => d.isDirectory())
     .map(d => d.name)
   errors.push(...checkCommandAnchors(commandDirs, fileSystemService.readFileSync(commandsFile)))
-  errors.push(...checkDocsCommands(docs, commandDirs))
+  const actions = commandDirs.includes('fleet') ? fleetCommands(commandsDir) : []
+  errors.push(...checkDocsCommands(docs, [...commandDirs, ...actions]))
   return { errors, commandCount: commandDirs.length }
 }
 

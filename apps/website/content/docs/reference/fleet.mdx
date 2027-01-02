@@ -1,9 +1,23 @@
 ---
-title: Fleet protocol v1
-description: Hub endpoints, read-only event envelopes, version negotiation and batch validation for Fleet runners and hubs.
+title: Fleet
+description: Runner credentials, repository settings, redaction, retention, hub endpoints and the read-only Fleet protocol.
 ---
 
 Fleet v1 defines the read-only wire contract in `apps/pair-cli/src/fleet/protocol/`. The module exports `FLEET_EVENT_SCHEMAS` in JSON Schema draft 2020-12, a discriminated `FleetEvent` TypeScript type and `FLEET_EXAMPLES` for the whole catalog. `pair-cli fleet server` implements the hub and `pair-cli fleet start` the runner. See [Run a Fleet hub](/docs/guides/fleet-hub) and [Keep a machine online](/docs/guides/fleet/keep-a-machine-online) for setup.
+
+## What Fleet sends
+
+[Monitor runs across machines](/docs/guides/fleet/monitor-runs) with one credential per runner. Each runner reports its presence, followed repository names, workflow progress, step outcomes and available telemetry. Turning off telemetry still allows run snapshots. The [event catalog](#read-only-event-catalog) lists the fields by event.
+
+| Location | Scope and contents |
+| --- | --- |
+| `~/.pair/fleet/` | Local user on this machine. `connection.json` holds the hub URL, runner ID and revocable credential. The directory uses mode `0700` and the credential file uses `0600`. Keep it off other machines. See [runner files](#runner-files). |
+| `.pair/fleet/` | Local settings in a followed checkout. Keep this directory in `.gitignore`. Check the ignore entry if `pair-cli fleet connect` or `pair-cli fleet start` prints a warning. |
+| Hub Postgres database | Events and cached step logs expire after 30 days by default. `pair-cli fleet server` accepts `--retention-days` to change this window. Cleanup runs at startup and hourly. The latest run and step state persists after event expiry or disconnection. |
+
+Claude step logs are available on demand by default. To send updates automatically for one repository, put `{"live":true}` in its `.pair/fleet/settings.json`. With [project patterns](#project-patterns), capture waits until the step finishes. Other engines report `engine-unsupported`. See [step log responses](#step-log-responses).
+
+Logs can include prompts and tool output. The runner [redacts matching text](#runner-side-redaction) before upload. Unmatched text and structured identifiers such as repository names can still reach the hub. Review project patterns before connecting sensitive repositories and restrict access to the hub and its backups.
 
 ## Event envelope
 

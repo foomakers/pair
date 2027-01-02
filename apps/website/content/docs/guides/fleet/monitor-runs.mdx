@@ -1,0 +1,81 @@
+---
+title: Monitor runs across machines
+description: Connect a workstation and a second runner to one Postgres hub over SSH and check both in the read-only Fleet dashboard.
+---
+
+Use your workstation as the hub and start a Fleet runner on each machine. You can then see which machine is working on a card and which runs need attention.
+
+```text
+Workstation                                  Second machine
+Browser ──► Fleet hub ◄──── SSH tunnel ───── Fleet runner
+               ▲  │
+  Fleet runner ┘  └──► Postgres
+```
+
+_Both runners send observations to the same hub. Only the workstation needs Postgres and a browser._
+
+## Prerequisites
+
+- Use a build of [pair-cli](/docs/getting-started/quickstart) that includes the [Fleet preview](/docs/whats-new#unreleased) on both machines. The v0.6.0 release predates the dashboard. Check that `pair-cli fleet --help` lists `server`, `connect` and `start`.
+- On each machine, choose a pair checkout with a Git `origin` that identifies an `owner/name` repository. Use the same repository on both to see them together.
+- Install Docker with Compose on the workstation. Make sure you can SSH from the second machine to the workstation.
+
+## Steps
+
+### Set up the hub
+
+On the workstation, save the [Fleet Compose file](https://github.com/foomakers/pair/blob/main/apps/pair-cli/fleet/docker-compose.yml) as `docker-compose.yml`. In that directory, set `FLEET_DB_PASSWORD` to a new password and start the database and hub.
+
+```bash
+export FLEET_DB_PASSWORD='<replace with your password>'
+docker compose up -d --wait
+export PGPASSWORD="$FLEET_DB_PASSWORD"
+pair-cli fleet server --db postgres://fleet@127.0.0.1:5432/fleet
+```
+
+Leave the hub running. Open [http://127.0.0.1:4790](http://127.0.0.1:4790) on the workstation. The dashboard can be empty before the first runner connects.
+
+### Connect both machines
+
+1. On the second machine, replace `you@workstation` with your SSH login and host. Leave this tunnel open in its own terminal.
+
+   ```bash
+   ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4790:127.0.0.1:4790 you@workstation
+   ```
+
+2. In another terminal **on the workstation**, create a single-use code.
+
+   ```bash
+   pair-cli fleet code
+   ```
+
+3. In the **workstation checkout**, replace `YOUR_CODE` with the printed code within ten minutes. Review [what Fleet sends](/docs/reference/fleet#what-fleet-sends) before starting.
+
+   ```bash
+   pair-cli fleet connect --hub http://127.0.0.1:4790 --code YOUR_CODE
+   pair-cli fleet start
+   ```
+
+4. Create a **new code on the workstation**. Repeat step 3 in the **second machine's checkout**. Use the same URL because its local port forwards to the hub. Each machine gets a different runner ID.
+
+Each runner prints `Fleet online` and stays in the foreground. To keep it running after logout, [start it in tmux or with nohup](/docs/guides/fleet/keep-a-machine-online#steps) instead. Keep the tunnel running too.
+
+## Verify
+
+1. In a separate terminal on each machine, run `pair-cli fleet status`. Check the runner ID and followed repositories. This command reads local files.
+2. In the browser, choose **All repositories** and open **Machines**. Find both runners online.
+3. With a running workflow in either checkout, open **Overview** and select the shared repository. Find the card and runner under **Active runs**. Open **Runs** to see the same activity and any pending requests. See [Navigate Fleet](/docs/guides/fleet/navigate-fleet) for examples.
+
+Both lists can be empty when work finishes. For completed runs, [query the hub on the workstation](/docs/guides/fleet/keep-a-machine-online#verify) with `GET /v1/repos/:repo/runs`. Encode the slash in the repository name as `%2F`.
+
+If a machine is missing, check the tunnel and [runner status](/docs/guides/fleet/keep-a-machine-online#when-the-hub-is-unreachable). If enrollment fails, [check the hub and code](/docs/guides/fleet-hub#troubleshooting). The dashboard is read-only. Continue to handle approvals and start workflows where you normally run them.
+
+To compare token use across machines, [enable telemetry and read the delivery metrics](/docs/guides/delivery-metrics#compare-machines-in-fleet). Fleet can show a run even when it has no token measurements.
+
+## Use a VPS instead
+
+Run the [hub setup](#set-up-the-hub) and `pair-cli fleet code` on the VPS. Open the tunnel on **each** client with the VPS as the SSH destination, including the workstation where you open the dashboard. Keep the dashboard and database private. For runners without SSH, [expose only the runner routes over TLS](/docs/reference/fleet#tls-proxy).
+
+## Stop monitoring
+
+Run `pair-cli fleet stop` on each machine. To revoke access, run `pair-cli fleet leave` while the hub and tunnel are still available. Then close the tunnel, stop the hub with Ctrl+C and run `docker compose down` in the Compose directory. This keeps the database volume and [stored observations](/docs/reference/fleet#what-fleet-sends).

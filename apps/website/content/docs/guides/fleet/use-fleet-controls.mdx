@@ -1,27 +1,37 @@
 ---
 title: Use Fleet controls
-description: Select a repository, switch views, and inspect a card with the keyboard in either theme.
+description: Select a repository, check Board availability and change the dashboard theme with the keyboard.
 ---
 
 ## Prerequisites
 
-Start from a pair checkout with dependencies installed. Run `pnpm --filter @pair/brand exec vite`, open the local address it prints, and find **Fleet controls** in the showcase. The example uses sample data.
+[Connect a runner](/docs/guides/fleet/monitor-runs) and open the dashboard on the hub machine. These preview screenshots use the sample repository **sample/atlas**.
 
 ## Steps
 
-1. Press Tab until **Repository** has focus. Use the native menu to select **Pair**. Tab to **Status** and select **All statuses**. The **Cards** view now shows the Fleet brand kit and Update the docs cards. To see just the Fleet brand kit card, select **Running**.
-2. Press Tab to reach the **Cards** tab. Press Right Arrow to select **Hierarchy**, then Left Arrow to return to **Cards**. The selected tab is underlined and the focused control has an outline.
-3. Press Tab until **Inspect card #881** has focus and press Enter. The drawer opens with focus on **Close**. Press Escape to dismiss it and confirm the focus outline returns to **Inspect card #881**.
-4. Return to the showcase header, activate **Toggle Dark Mode**, and repeat the steps. The selected tab and keyboard focus remain visible in dark mode.
+### Check Board availability
+
+1. With **All repositories** selected, **Board** is disabled. Tab to **Repository** and choose one repository.
+2. Tab to **Board** and press Enter. The view opens with an availability message.
+
+![Board for sample/atlas showing that Board is unavailable in this read-only view](/fleet/fleet-board.png)
+
+_Selecting a repository enables the Board button, but the view has no cards._
+
+The Board, card hierarchy and links to cards and pull requests are pending [#903](https://github.com/foomakers/pair/issues/903). Open your tracker or code host separately to inspect the card or pull request.
+
+### Find a card’s activity
+
+Press **⌘K** or **Ctrl+K** and type the number of a card with an active run. Tab to the **Card** result and press Enter. Fleet filters the [flat Runs list](/docs/guides/fleet/navigate-fleet#filter-runs) to the matching run. Choose **Clear filter** to return to all activity in the selected repository.
+
+### Change the theme
+
+Tab to **Settings** and press Enter. Settings explains that Fleet is read-only. Tab past **Search** to **Switch to dark mode** and press Enter. If the dashboard is already dark, the button reads **Switch to light mode**.
+
+![Settings in dark mode showing the read-only notice and the sun button beside Search](/fleet/fleet-settings.png)
+
+_The sun button in the header switches the dashboard back to light mode._
 
 ## Verify
 
-With **Pair** selected and **Cards** active, select **Running** from **Status** and confirm that only card #881 appears. Compare the focus outline after dismissing the drawer in light mode and after opening it in dark mode.
-
-![Light theme with Pair selected and keyboard focus outlined on Inspect card #881](/fleet/fleet-controls-light.png)
-
-_The light theme after closing the drawer with Escape._
-
-![Dark theme with the Fleet brand kit drawer open and keyboard focus on Close](/fleet/fleet-controls-dark.png)
-
-_The dark theme after opening the card from the keyboard._
+Check that the selected repository still appears under **Settings** after switching themes. Repeat the card search in the new theme and confirm that the same run appears.
