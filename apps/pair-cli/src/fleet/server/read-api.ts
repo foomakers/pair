@@ -55,6 +55,7 @@ function runView(run: RunProjection) {
 }
 
 export async function listRuns(db: Pool, repo: string): Promise<Reply> {
+  const { unsupported } = await machinesFor(db, repo, new Date())
   const projections = await loadRuns(db, { repo })
   const { rows } = await db.query<{
     key: string
@@ -69,12 +70,12 @@ export async function listRuns(db: Pool, repo: string): Promise<Reply> {
      CROSS JOIN LATERAL jsonb_each(tokens)
      WHERE revision = 1
      GROUP BY runner_id, run_id, instance_id`,
-    [repo, []],
+    [repo, [...unsupported]],
   )
   const usage = new Map(
     rows.map(({ key, instance_id, ...tokens }) => [key, { instance_id, tokens }]),
   )
-  const runs = projections.map(run => {
+  const runs = projections.filter(run => !unsupported.has(run.runnerId)).map(run => {
     const totals = usage.get(runKey(run))
     return {
       ...runView(run),

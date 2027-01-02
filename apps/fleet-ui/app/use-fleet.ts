@@ -82,19 +82,19 @@ export function url(route: Route) {
   return `/?${params}`
 }
 
-function normalize(route: Route, { repos, data, error }: Snapshot): Route {
+function normalize(route: Route, { repos, data, error, historyUnavailable }: Snapshot): Route {
   if (error && !repos.length) return route
   const repo = repos.includes(route.repo) ? route.repo : ''
   if (route.key && repo) return route
   const page = route.page === 'Board' && !repo ? 'Overview' : route.page
-  return { ...route, repo, page, ...filters(route, data), key: '', instance: '' }
+  return { ...route, repo, page, ...filters(route, data, historyUnavailable), key: '', instance: '' }
 }
 
-function filters(route: Route, data: Snapshot['data']) {
+function filters(route: Route, data: Snapshot['data'], historyUnavailable?: boolean) {
   const machine =
     !data || data.machines.some(m => m.runnerId === route.machine) ? route.machine : ''
   const run =
-    !data ||
+    !data || historyUnavailable ||
     [...data.runs, ...data.attention].some(
       r => r.runKey === route.run && (!machine || machine === r.runnerId),
     )
